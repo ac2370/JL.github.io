@@ -1209,8 +1209,10 @@ body.is-opaque .glass-card{background:#f8f9fa;}
     display:flex;
     padding:calc(6px + env(safe-area-inset-top)) 20px 6px;
   }
-  .status-clock .hhmm{font-size:27px;}
-  .status-clock .ampm{font-size:8px;letter-spacing:1.2px;}
+  .status-clock .hhmm{font-size:34px;}
+  .status-clock .ampm{font-size:9.5px;letter-spacing:1.4px;}
+  .status-date .ymd,
+  .status-date .week{font-size:10px;letter-spacing:1.5px;}
   .status-rule{left:18px;right:18px;}
 
   /* 页面内边距：左右 18px，底部留出 Dock + 安全区 */
@@ -1235,6 +1237,13 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   .icon svg{width:27px;height:27px;}
   #dock .icon{width:58px;height:58px;border-radius:19px;}
   #dock .icon svg{width:27px;height:27px;}
+
+  /* 第二页右下 2×2：图标放大，播放器让出宽度 */
+  .mood-bottom{grid-template-columns:1fr 118px;gap:10px;}
+  .mini-apps{gap:10px 8px;}
+  .mini{gap:6px;}
+  .mini .thumb{width:54px;height:54px;border-radius:15px;}
+  .mini span{font-size:8.5px;}
   .label{font-size:10.5px;}
   .dock-label{font-size:9.5px;}
   #app-grid-2 .label{font-size:10.5px;}
