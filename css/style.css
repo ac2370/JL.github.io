@@ -1181,6 +1181,8 @@ body.is-opaque .glass-card{background:#f8f9fa;}
    3. 左右两栏等宽 + 8px 缝，使下面四列图标与上面两列严格对齐
    4. 内容从顶部往下排，多余高度全部留给「消息胶囊」上方
    =======================================================*/
+/* 便签卡：只给手机端用，桌面外壳里不显示 */
+#note-card{display:none;}
 @media (max-width: 560px){
   body{
     padding:0;
@@ -1224,8 +1226,52 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   #app-grid{gap:clamp(20px,4.4vh,42px) 8px;padding:0;}
   #app-grid-2{gap:8px;margin-top:clamp(16px,3.4vh,32px);padding:0;}
 
-  /* 消息胶囊贴到 Dock 上方，把多出来的高度集中成一段留白 */
-  #notice-area{margin-top:auto;padding-top:clamp(14px,2.2vh,26px);}
+  /* 两条消息胶囊：上移到四列图标下面这一行，胶囊样式保持不变 */
+  #notice-area{
+    margin-top:clamp(20px,3.4vh,36px);
+    padding-top:0;
+    gap:10px;
+  }
+
+  /* 便签卡：贴在 Dock 上方（桌面端不显示） */
+  #note-card{
+    display:block;
+    margin-top:auto;
+    padding:15px 17px 5px;
+    border-radius:24px;
+    background:linear-gradient(158deg, rgba(255,255,255,.82), rgba(255,255,255,.52));
+    border:1px solid rgba(255,255,255,.92);
+    box-shadow:0 20px 34px -26px rgba(38,42,46,.65), inset 0 1px 0 rgba(255,255,255,.95);
+    -webkit-backdrop-filter:blur(18px) saturate(120%);
+    backdrop-filter:blur(18px) saturate(120%);
+  }
+  .note-head{
+    margin:0 0 2px;
+    padding-bottom:11px;
+    border-bottom:1px solid rgba(120,126,132,.18);
+    font-size:9px;
+    letter-spacing:2.6px;
+    color:var(--ink-ghost);
+    text-transform:uppercase;
+  }
+  .note-list{margin:0;padding:0;list-style:none;}
+  .note-list li{
+    display:flex;
+    align-items:center;
+    gap:13px;
+    padding:11px 0;
+    border-bottom:1px solid rgba(120,126,132,.14);
+  }
+  .note-list li:last-child{border-bottom:0;}
+  .note-list .idx{
+    width:11px;
+    font-size:10px;
+    letter-spacing:.6px;
+    color:#7b8085;
+    text-align:right;
+    font-variant-numeric:tabular-nums;
+  }
+  .note-list .txt{font-size:11.5px;letter-spacing:.3px;color:#25272a;}
 
   /* 图标统一放大：桌面页两栏 / 四列 / Dock 全部同一尺寸（iOS 主屏上才不显小） */
   .icon{width:58px;height:58px;border-radius:19px;}
