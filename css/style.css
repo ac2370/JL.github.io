@@ -1204,20 +1204,15 @@ body.is-opaque .glass-card{background:#f8f9fa;}
     --dock-space:calc(132px + env(safe-area-inset-bottom));
   }
 
-  /* 时间栏：恢复显示，字号收一点，让开刘海/灵动岛 */
-  #status-bar{
-    display:flex;
-    padding:calc(6px + env(safe-area-inset-top)) 20px 6px;
-  }
-  .status-clock .hhmm{font-size:34px;}
-  .status-clock .ampm{font-size:9.5px;letter-spacing:1.4px;}
-  .status-date .ymd,
-  .status-date .week{font-size:10px;letter-spacing:1.5px;}
-  .status-rule{left:18px;right:18px;}
+  /* 页面的时间栏隐藏：真机顶部已有系统时间，避免两个时钟 */
+  #status-bar{display:none;}
 
-  /* 页面内边距：左右 18px，底部留出 Dock + 安全区 */
-  .page{padding:4px 18px var(--dock-space);}
-  .page-home{padding-top:clamp(2px,1.6vh,18px);}
+  /* 页面内边距：顶部让开刘海/灵动岛，底部留出 Dock + 安全区 */
+  .page{padding:calc(22px + env(safe-area-inset-top)) 18px var(--dock-space);}
+  .page-home{padding-top:calc(18px + env(safe-area-inset-top));}
+  /* 第二页顶部两颗装饰星往下挪，别贴到系统状态栏 */
+  .mood-star.hollow,
+  .mood-star.spark{top:12px;}
 
   /* 关键：左右各一半 + 8px 缝；#app-grid 的列宽＝四列网格的列宽 */
   #desktop-main{
