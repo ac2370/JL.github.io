@@ -1174,3 +1174,77 @@ body.is-opaque .glass-card{background:#f8f9fa;}
 }
 .photo:hover{transform:translateY(-2px) scale(1.03);filter:brightness(1.05);}
 
+/* =========================================================
+   手机端：全屏 App 模式
+   桌面预览用的是「手机外壳 + 居中留白」，到了真机上要：
+   1. 去掉外框和圆角，铺满视口
+   2. 高度用 100dvh，避免 iOS 工具栏把底部 Dock 顶出去
+   3. 顶底都吃 safe-area（刘海 / 底部小黑条）
+   4. 间距随屏高轻微伸缩，大屏不空、小屏不挤
+   =======================================================*/
+@media (max-width: 560px){
+  body{
+    padding:0;
+    align-items:stretch;
+    justify-content:flex-start;
+  }
+  #phone-container{
+    width:100%;
+    max-width:none;
+    height:100vh;
+    height:100dvh;
+    border:0;
+    border-radius:0;
+    box-shadow:none;
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    background:transparent;
+  }
+  :root{
+    --r-phone:0px;
+    --dock-space:calc(118px + env(safe-area-inset-bottom));
+  }
+
+  /* 真机上方本来就有系统状态栏，页面里这条会重复，直接隐掉 */
+  #status-bar{display:none;}
+
+  /* 页面内边距：顶部让开刘海/灵动岛 */
+  .page{padding:calc(16px + env(safe-area-inset-top)) 16px var(--dock-space);}
+
+  /* 圆点悬浮在 Dock 上方 */
+  #pager-dots{bottom:calc(100px + env(safe-area-inset-bottom));}
+
+  /* Dock：贴底 + 安全区 */
+  #dock{
+    left:12px;
+    right:12px;
+    bottom:calc(8px + env(safe-area-inset-bottom));
+    border-radius:28px;
+  }
+
+  /* 间距随屏高伸缩；整块内容在垂直方向居中分配留白 */
+  #desktop{padding-top:clamp(4px,1.6vh,16px);}
+  #desktop-main{margin-block:auto;}
+  #desktop-main{gap:clamp(8px,2.4vw,12px);}
+  #app-grid{gap:clamp(15px,3vh,34px) 8px;}
+  #app-grid-2{margin-top:clamp(18px,3.4vh,36px);}
+  #notice-area{padding-top:clamp(14px,2.6vh,34px);}
+
+  /* 应用容器全屏 */
+  #app-view-container{border-radius:0;}
+
+  /* 第二页：内容在可用高度里居中；放不下时内部滚动，不撑破外壳 */
+  .page-mood{overflow-y:auto;-webkit-overflow-scrolling:touch;}
+  .page-mood > .polaroids{margin-top:auto;}
+  .page-mood > .mood-bottom{margin-bottom:auto;}
+  /* 两侧气泡不要贴到屏幕边缘被切 */
+  .bubble.b-ml{left:0;}
+  .bubble.b-mr{right:0;}
+  .bubble{max-width:46%;}
+}
+
+
+
+
+
+
