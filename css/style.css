@@ -1201,7 +1201,7 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   }
   :root{
     --r-phone:0px;
-    --dock-space:calc(120px + env(safe-area-inset-bottom));
+    --dock-space:calc(132px + env(safe-area-inset-bottom));
   }
 
   /* 时间栏：恢复显示，字号收一点，让开刘海/灵动岛 */
@@ -1224,14 +1224,23 @@ body.is-opaque .glass-card{background:#f8f9fa;}
     margin-block:0;
     padding-top:2px;
   }
-  #app-grid{gap:clamp(18px,4vh,38px) 8px;padding:0;}
+  #app-grid{gap:clamp(20px,4.4vh,42px) 8px;padding:0;}
   #app-grid-2{gap:8px;margin-top:clamp(16px,3.4vh,32px);padding:0;}
 
   /* 消息胶囊贴到 Dock 上方，把多出来的高度集中成一段留白 */
   #notice-area{margin-top:auto;padding-top:clamp(14px,2.2vh,26px);}
 
+  /* 图标统一放大：桌面页两栏 / 四列 / Dock 全部同一尺寸（iOS 主屏上才不显小） */
+  .icon{width:58px;height:58px;border-radius:19px;}
+  .icon svg{width:27px;height:27px;}
+  #dock .icon{width:58px;height:58px;border-radius:19px;}
+  #dock .icon svg{width:27px;height:27px;}
+  .label{font-size:10.5px;}
+  .dock-label{font-size:9.5px;}
+  #app-grid-2 .label{font-size:10.5px;}
+
   /* 圆点悬浮在 Dock 上方 */
-  #pager-dots{bottom:calc(102px + env(safe-area-inset-bottom));}
+  #pager-dots{bottom:calc(112px + env(safe-area-inset-bottom));}
 
   /* Dock：贴底 + 安全区 */
   #dock{
