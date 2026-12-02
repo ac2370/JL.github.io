@@ -1175,12 +1175,11 @@ body.is-opaque .glass-card{background:#f8f9fa;}
 .photo:hover{transform:translateY(-2px) scale(1.03);filter:brightness(1.05);}
 
 /* =========================================================
-   手机端：全屏 App 模式
-   桌面预览用的是「手机外壳 + 居中留白」，到了真机上要：
-   1. 去掉外框和圆角，铺满视口
-   2. 高度用 100dvh，避免 iOS 工具栏把底部 Dock 顶出去
-   3. 顶底都吃 safe-area（刘海 / 底部小黑条）
-   4. 间距随屏高轻微伸缩，大屏不空、小屏不挤
+   手机端：全屏 App 模式（排版与电脑端同一套）
+   1. 去掉外框圆角，铺满视口，100dvh 撑满
+   2. 保留页面自己的时间栏（时间 + 日期），贴到系统状态栏下面
+   3. 左右两栏等宽 + 8px 缝，使下面四列图标与上面两列严格对齐
+   4. 内容从顶部往下排，多余高度全部留给「消息胶囊」上方
    =======================================================*/
 @media (max-width: 560px){
   body{
@@ -1202,33 +1201,45 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   }
   :root{
     --r-phone:0px;
-    --dock-space:calc(118px + env(safe-area-inset-bottom));
+    --dock-space:calc(120px + env(safe-area-inset-bottom));
   }
 
-  /* 真机上方本来就有系统状态栏，页面里这条会重复，直接隐掉 */
-  #status-bar{display:none;}
+  /* 时间栏：恢复显示，字号收一点，让开刘海/灵动岛 */
+  #status-bar{
+    display:flex;
+    padding:calc(6px + env(safe-area-inset-top)) 20px 6px;
+  }
+  .status-clock .hhmm{font-size:27px;}
+  .status-clock .ampm{font-size:8px;letter-spacing:1.2px;}
+  .status-rule{left:18px;right:18px;}
 
-  /* 页面内边距：顶部让开刘海/灵动岛 */
-  .page{padding:calc(16px + env(safe-area-inset-top)) 16px var(--dock-space);}
+  /* 页面内边距：左右 18px，底部留出 Dock + 安全区 */
+  .page{padding:4px 18px var(--dock-space);}
+  .page-home{padding-top:clamp(2px,1.6vh,18px);}
+
+  /* 关键：左右各一半 + 8px 缝；#app-grid 的列宽＝四列网格的列宽 */
+  #desktop-main{
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+    margin-block:0;
+    padding-top:2px;
+  }
+  #app-grid{gap:clamp(18px,4vh,38px) 8px;padding:0;}
+  #app-grid-2{gap:8px;margin-top:clamp(16px,3.4vh,32px);padding:0;}
+
+  /* 消息胶囊贴到 Dock 上方，把多出来的高度集中成一段留白 */
+  #notice-area{margin-top:auto;padding-top:clamp(14px,2.2vh,26px);}
 
   /* 圆点悬浮在 Dock 上方 */
-  #pager-dots{bottom:calc(100px + env(safe-area-inset-bottom));}
+  #pager-dots{bottom:calc(102px + env(safe-area-inset-bottom));}
 
   /* Dock：贴底 + 安全区 */
   #dock{
     left:12px;
     right:12px;
-    bottom:calc(8px + env(safe-area-inset-bottom));
+    bottom:calc(10px + env(safe-area-inset-bottom));
     border-radius:28px;
   }
-
-  /* 间距随屏高伸缩；整块内容在垂直方向居中分配留白 */
-  #desktop{padding-top:clamp(4px,1.6vh,16px);}
-  #desktop-main{margin-block:auto;}
-  #desktop-main{gap:clamp(8px,2.4vw,12px);}
-  #app-grid{gap:clamp(15px,3vh,34px) 8px;}
-  #app-grid-2{margin-top:clamp(18px,3.4vh,36px);}
-  #notice-area{padding-top:clamp(14px,2.6vh,34px);}
 
   /* 应用容器全屏 */
   #app-view-container{border-radius:0;}
@@ -1242,9 +1253,3 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   .bubble.b-mr{right:0;}
   .bubble{max-width:46%;}
 }
-
-
-
-
-
-
