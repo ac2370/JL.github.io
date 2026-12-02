@@ -1,0 +1,20 @@
+{
+  "name": "我的 AI 小手机",
+  "short_name": "小手机",
+  "description": "一个跑在浏览器里的迷你手机桌面：桌面、聊天、日记、剧场与设置。",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#e7e9eb",
+  "theme_color": "#e7e9eb",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
