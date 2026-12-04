@@ -1531,6 +1531,234 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   cursor:pointer;
 }
 
+/* ---------------- 联系人：搜索 / 分组 / 字母索引 / 新的朋友 ---------------- */
+.oq-app{position:relative;}
+.oq-body.is-contacts{padding-bottom:16px;}
+
+.oq-search input{
+  flex:1;
+  min-width:0;
+  border:0;
+  background:transparent;
+  outline:none;
+  font:inherit;
+  font-size:11.5px;
+  letter-spacing:.3px;
+  color:#26262a;
+  text-align:center;
+}
+.oq-search input::placeholder{color:#9d9da3;letter-spacing:.6px;}
+
+.oq-letter-head{
+  position:sticky;
+  top:0;
+  z-index:2;
+  padding:5px 14px 4px;
+  background:#f6f6f8;
+  color:#8b8b92;
+  font-size:10px;
+  letter-spacing:1.2px;
+}
+
+.oq-alpha{
+  position:absolute;
+  right:1px;
+  top:50%;
+  transform:translateY(-50%);
+  z-index:3;
+  display:flex;
+  flex-direction:column;
+  padding:6px 3px;
+  border-radius:9px;
+  background:rgba(255,255,255,.78);
+  box-shadow:0 4px 14px -8px rgba(30,32,36,.5);
+}
+.oq-alpha button{
+  width:15px;
+  height:13px;
+  display:grid;
+  place-items:center;
+  padding:0;
+  border:0;
+  border-radius:3px;
+  background:transparent;
+  color:#8b8b92;
+  font:inherit;
+  font-size:8.5px;
+  line-height:1;
+  cursor:pointer;
+}
+.oq-alpha button:active{background:#e8e8ec;color:#26262a;}
+
+.oq-item.is-contacts{padding-right:24px;}
+
+/* 新的朋友 */
+.oq-face.is-new{
+  background:#3a3a3d;
+  color:#f2f2f4;
+  box-shadow:none;
+}
+.oq-face.is-new svg{width:20px;height:20px;}
+
+/* ---------------- 添加朋友：搜索 → 资料 → 验证 ---------------- */
+.oq-add-body{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  padding:14px 14px calc(20px + env(safe-area-inset-bottom));
+  background:#f4f4f6;
+}
+
+.oq-searchbar{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  height:36px;
+  padding:0 10px;
+  border-radius:8px;
+  background:#ffffff;
+  box-shadow:0 6px 16px -16px rgba(30,32,36,.9);
+}
+.oq-searchbar svg{flex:none;width:14px;height:14px;color:#a9a9b0;}
+.oq-searchbar input{
+  flex:1;
+  min-width:0;
+  border:0;
+  background:transparent;
+  outline:none;
+  font:inherit;
+  font-size:13px;
+  color:#26262a;
+}
+.oq-searchbar input::placeholder{color:#b9b9c0;}
+.oq-clear{
+  flex:none;
+  width:20px;height:20px;
+  display:grid;place-items:center;
+  padding:0;border:0;border-radius:50%;
+  background:#ececed;color:#8b8b92;
+  cursor:pointer;
+}
+.oq-clear svg{width:9px;height:9px;}
+
+.oq-section{
+  margin:16px 2px 8px;
+  font-size:10px;
+  letter-spacing:.8px;
+  color:#9a9aa1;
+}
+
+.oq-pool{display:flex;flex-direction:column;gap:8px;}
+.oq-pool-item{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  width:100%;
+  padding:9px 12px;
+  border:0;
+  border-radius:9px;
+  background:#ffffff;
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+  box-shadow:0 6px 16px -16px rgba(30,32,36,.9);
+}
+.oq-pool-item:active{background:#fafafc;}
+.oq-pool-item .oq-face{width:38px;height:38px;font-size:12px;}
+.oq-pool-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+.oq-pool-name{font-size:13px;color:#26262a;letter-spacing:.2px;}
+.oq-pool-sub{
+  font-size:10.5px;color:#9d9da4;letter-spacing:.2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+.oq-empty-box{
+  margin-top:34px;
+  text-align:center;
+  font-size:11.5px;
+  line-height:1.9;
+  color:#a9a9b0;
+}
+
+/* 资料卡 */
+.oq-profile{
+  margin-top:22px;
+  padding:20px 16px 16px;
+  border-radius:12px;
+  background:#ffffff;
+  text-align:center;
+  box-shadow:0 8px 24px -22px rgba(30,32,36,1);
+}
+.oq-profile .oq-face{width:72px;height:72px;border-radius:18px;font-size:22px;margin:0 auto 12px;}
+.oq-profile-name{font-size:15.5px;letter-spacing:.4px;color:#26262a;}
+.oq-profile-line{
+  margin-top:5px;
+  font-size:10.5px;
+  color:#9d9da4;
+  letter-spacing:.3px;
+}
+.oq-profile-sign{
+  margin:12px auto 0;
+  max-width:230px;
+  font-size:11.5px;
+  line-height:1.7;
+  color:#7d7d85;
+}
+
+.oq-btn{
+  display:block;
+  width:100%;
+  height:40px;
+  margin-top:14px;
+  border:0;
+  border-radius:9px;
+  font:inherit;
+  font-size:13px;
+  letter-spacing:.5px;
+  cursor:pointer;
+}
+.oq-btn.is-primary{background:#3a3a3d;color:#ffffff;}
+.oq-btn.is-primary:active{background:#2c2c2f;}
+.oq-btn.is-ghost{
+  background:#ffffff;
+  color:#5b5b64;
+  box-shadow:inset 0 0 0 1px #e4e4e9;
+}
+.oq-btn.is-ghost:active{background:#f6f6f8;}
+
+/* 验证语 */
+.oq-textarea{
+  display:block;
+  width:100%;
+  min-height:78px;
+  margin-top:14px;
+  padding:10px 11px;
+  border:0;
+  border-radius:9px;
+  background:#ffffff;
+  outline:none;
+  resize:none;
+  font:inherit;
+  font-size:13px;
+  line-height:1.65;
+  color:#26262a;
+  box-shadow:0 6px 16px -16px rgba(30,32,36,.9);
+}
+
+/* 聊天里的系统提示 */
+.oq-sys{
+  align-self:center;
+  max-width:88%;
+  padding:3px 10px;
+  border-radius:4px;
+  background:rgba(255,255,255,.55);
+  color:#8d8799;
+  font-size:9.5px;
+  line-height:1.7;
+  letter-spacing:.3px;
+  text-align:center;
+}
+
 /* ---------------- 手机端收紧 ---------------- */
 @media (max-width:560px){
   .oq-head{padding-top:calc(8px + env(safe-area-inset-top));}
