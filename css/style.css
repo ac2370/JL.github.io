@@ -686,10 +686,10 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   backdrop-filter:blur(12px) saturate(120%);
 }
 
-/* ---------------- 播放器 + 2×2 小图标 ---------------- */
+/* ---------------- 播放器 + 天气小组件 ---------------- */
 .mood-bottom{
   display:grid;
-  grid-template-columns:1fr 104px;
+  grid-template-columns:1fr 120px;
   gap:9px;
   margin-top:4px;
 }
@@ -793,32 +793,49 @@ body.is-opaque .glass-card{background:#f8f9fa;}
 @keyframes disc-spin{to{transform:rotate(360deg);}}
 
 /* ---------------- 2×2 小图标 ---------------- */
-.mini-apps{
-  display:grid;
-  grid-template-columns:repeat(2,1fr);
-  gap:8px 6px;
-  align-content:center;
-}
-.mini{
+/* ---------------- 天气小组件（替代原 2×2 小图标） ---------------- */
+.weather-mini.glass-card{
   display:flex;
   flex-direction:column;
-  align-items:center;
-  gap:4px;
-  padding:0;border:0;background:none;
-  color:inherit;font:inherit;cursor:pointer;
+  gap:1px;
+  min-width:0;
+  padding:13px 12px 11px;
+  border-radius:22px;
 }
-.mini .thumb{
-  width:40px;height:40px;
-  border-radius:11px;
-  overflow:hidden;
-  border:1px solid rgba(255,255,255,.9);
-  box-shadow:0 8px 16px -12px rgba(28,32,36,.9), inset 0 1px 0 rgba(255,255,255,.9);
-  background:#dfe2e5;
-  transition:transform .35s var(--ease), box-shadow .35s ease;
+.wm-head{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.wm-city{
+  font-size:8.5px;letter-spacing:1.5px;
+  color:var(--ink-ghost);text-transform:uppercase;white-space:nowrap;
 }
-.mini .thumb img{width:100%;height:100%;object-fit:cover;filter:grayscale(100%);display:block;}
-.mini span{font-size:7px;letter-spacing:.3px;color:var(--ink-soft);}
-.mini:hover .thumb{transform:translateY(-2px) scale(1.06);box-shadow:0 14px 22px -14px rgba(28,32,36,.95);}
+.wm-icon{width:15px;height:15px;flex:none;color:var(--ink-soft);}
+.wm-temp{
+  margin-top:6px;
+  font-size:37px;line-height:1;font-weight:300;
+  letter-spacing:-1.6px;color:var(--ink);
+  font-variant-numeric:tabular-nums;
+}
+.wm-temp span{
+  font-size:16px;letter-spacing:0;
+  vertical-align:super;margin-left:1px;font-weight:400;
+}
+.wm-desc{
+  margin:5px 0 0;
+  font-size:9px;letter-spacing:.5px;color:var(--ink-soft);
+}
+.wm-range{
+  margin-top:auto;padding-top:9px;
+  display:flex;justify-content:space-between;gap:4px;
+  border-top:1px solid rgba(120,126,132,.16);
+  font-size:8px;letter-spacing:.3px;color:var(--ink-ghost);
+}
+.wm-icon svg{width:100%;height:100%;display:block;}
+.wm-deg{font-size:16px;letter-spacing:0;vertical-align:super;margin-left:1px;font-weight:400;}
+/* 加载中：数据位占位呼吸，接后端后不会闪空白 */
+[data-state="loading"] .wm-temp,
+[data-state="loading"] .wm-desc,
+[data-state="loading"] .wm-range span{opacity:.32;}
+.wm-skeleton{opacity:.32;}
+.weather-mini{transition:opacity .28s ease;}
 
 /* ---------------- 窄屏 ---------------- */
 @media (max-width:430px){
@@ -827,8 +844,7 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   .polaroid img{height:78px;}
   .cluster{height:198px;}
   .avatar-big{width:98px;height:98px;}
-  .mood-bottom{grid-template-columns:1fr 98px;}
-  .mini .thumb{width:36px;height:36px;}
+  .mood-bottom{grid-template-columns:1fr 112px;}
 }
 
 
@@ -1086,6 +1102,45 @@ body.is-opaque .glass-card{background:#f8f9fa;}
 .about-card{padding:14px;display:flex;flex-direction:column;gap:6px;}
 .about-card p{margin:0;font-size:10px;line-height:1.7;color:var(--ink-soft);}
 
+/* ---------------- 设置页：输入项 / 状态 ---------------- */
+.setting-field{
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  padding:12px 0;
+  border-bottom:1px solid rgba(150,156,162,.16);
+}
+.setting-field:last-child{border-bottom:0;}
+.setting-field-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.setting-input{
+  width:100%;box-sizing:border-box;
+  padding:10px 12px;
+  border-radius:13px;
+  border:1px solid rgba(255,255,255,.92);
+  background:rgba(255,255,255,.5);
+  font:inherit;font-size:11px;letter-spacing:.3px;color:var(--ink);
+  outline:none;
+  -webkit-appearance:none;appearance:none;
+  transition:border-color .22s ease, background .22s ease;
+}
+.setting-input::placeholder{color:var(--ink-ghost);}
+.setting-input:focus{border-color:rgba(120,126,132,.5);background:rgba(255,255,255,.78);}
+.status-pill{
+  flex:none;
+  padding:2px 8px;border-radius:999px;
+  font-size:8px;letter-spacing:.6px;
+  color:var(--ink-soft);
+  background:rgba(120,126,132,.14);
+  white-space:nowrap;
+}
+.status-pill.on{background:#26282b;color:#fff;}
+.status-pill.err{background:rgba(150,120,120,.18);color:#7a5b5b;}
+.setting-note{
+  margin:8px 2px 0;
+  font-size:9px;line-height:1.65;letter-spacing:.2px;
+  color:var(--ink-faint);
+}
+
 /* ---------------- 资料类页面（世界书 / 日记 / 剧场 / MCP / 音乐 / 小家 / 相册） ---------------- */
 .entry{padding:13px 14px;}
 .entry h3{margin:0 0 5px;font-size:11.5px;letter-spacing:.3px;font-weight:500;}
@@ -1279,12 +1334,10 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   #dock .icon{width:58px;height:58px;border-radius:19px;}
   #dock .icon svg{width:27px;height:27px;}
 
-  /* 第二页右下 2×2：图标放大，播放器让出宽度 */
-  .mood-bottom{grid-template-columns:1fr 118px;gap:10px;}
-  .mini-apps{gap:10px 8px;}
-  .mini{gap:6px;}
-  .mini .thumb{width:54px;height:54px;border-radius:15px;}
-  .mini span{font-size:8.5px;}
+  /* 第二页右栏：天气小组件，播放器让出宽度 */
+  .mood-bottom{grid-template-columns:1fr 126px;gap:10px;}
+  .weather-mini.glass-card{padding:14px 13px 12px;}
+  .wm-temp{font-size:40px;}
   .label{font-size:10.5px;}
   .dock-label{font-size:9.5px;}
   #app-grid-2 .label{font-size:10.5px;}
