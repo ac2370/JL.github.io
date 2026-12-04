@@ -105,8 +105,11 @@
   }
 
   function avatar(c, extra) {
-    return '<span class="oq-face ' + faceOf(c) + (extra ? ' ' + extra : '') + '">' +
-      esc(initial(c ? c.name : '?')) + '</span>';
+    const cls = 'oq-face ' + faceOf(c) + (extra ? ' ' + extra : '');
+    if (c && c.photo) {
+      return '<span class="' + cls + '"><img class="oq-face-img" src="' + esc(c.photo) + '" alt=""></span>';
+    }
+    return '<span class="' + cls + '">' + esc(initial(c ? c.name : '?')) + '</span>';
   }
 
   /* 拼音首字母：姓名常用字静态表，查不到归 # */
@@ -478,161 +481,272 @@
     });
   }
 
-  /* ============ 4. 添加朋友：搜索 → 详细资料 → 朋友验证 ============ */
+/* ============ 4. 新建联系人：档案卡 + 打招呼 ============ */
+  const ARC_RATIOS = ['1:1', '3:4', '4:3', '16:9', '9:16'];
+  const ARC_SIZES = ['随机', '小', '中', '大'];
+
+  const ARC_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2l1.2-1.8A1.5 1.5 0 0 1 8.9 4.5h6.2a1.5 1.5 0 0 1 1.2.7L17.5 7h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/>' +
+    '<circle cx="12" cy="12.5" r="3.2"/></svg>';
+
+  function ymd() {
+    const d = new Date();
+    const pad = (n) => (n < 10 ? '0' + n : '' + n);
+    return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate());
+  }
+
   function addFriendView(host) {
     enterFull();
-    let step = 'search';
-    let query = '';
-    let target = null;
+
+    const draft = {
+      photo: '', name: '', number: '', tags: [],
+      ratio: '1:1', size: '随机', persona: '', personality: ''
+    };
+    let step = 'sheet';
     let greeting = '我是' + ME.name;
+    const code = 'CHAR_' + String(100 + Math.floor(Math.random() * 900));
 
     host.className = 'app-page oq-host';
-    host.innerHTML = '<div class="oq-app oq-new"><div data-head></div><div class="oq-add-body" data-body></div></div>';
-    const head = host.querySelector('[data-head]');
-    const body = host.querySelector('[data-body]');
+    host.innerHTML = [
+      '<div class="oq-app oq-arc">',
+      '  <header class="arc-top"><button class="arc-back" type="button" data-back>' + chevronLeft() + '</button></header>',
+      '  <div class="arc-scroll" data-scroll></div>',
+      '  <div class="arc-foot" data-foot></div>',
+      '</div>'
+    ].join('');
+
+    const scroll = host.querySelector('[data-scroll]');
+    const foot = host.querySelector('[data-foot]');
 
     function leave() {
       currentTab = 'contacts';
       location.hash = '#/app/chat';
     }
 
-    function renderHead() {
-      const title = step === 'search' ? '添加朋友' : step === 'profile' ? '详细资料' : '朋友验证';
-      head.innerHTML = [
-        '<header class="oq-nav">',
-        '  <button class="oq-nav-btn" type="button" data-back>' + chevronLeft() + '</button>',
-        '  <div class="oq-nav-mid"><span class="oq-nav-name">' + title + '</span></div>',
-        '  <button class="oq-nav-btn is-end" type="button" data-close>关闭</button>',
-        '</header>'
-      ].join('');
-      head.querySelector('[data-back]').addEventListener('click', () => {
-        if (step === 'greeting') { step = 'profile'; paint(); return; }
-        if (step === 'profile') { step = 'search'; paint(); return; }
-        leave();
-      });
-      head.querySelector('[data-close]').addEventListener('click', leave);
+    host.querySelector('[data-back]').addEventListener('click', () => {
+      if (step === 'greet') { step = 'sheet'; paint(); return; }
+      leave();
+    });
+
+    function tagHTML() {
+      return draft.tags.map((t, i) =>
+        '<span class="arc-tag">' + esc(t) + '<button type="button" data-untag="' + i + '">×</button></span>'
+      ).join('');
     }
 
-    /* --- 阶段一：搜索 --- */
-    function renderSearch() {
-      const kw = query.trim().toLowerCase();
-      const added = load().map((c) => c.id);
-      const pool = POOL.filter((p) => added.indexOf(p.id) < 0)
-        .filter((p) => !kw || (p.name + ' ' + p.number + ' ' + p.sign).toLowerCase().indexOf(kw) >= 0);
+    /* --- 阶段一：档案卡 --- */
+    function sheetHTML() {
+      return [
+        '<section class="arc-sheet">',
+        '  <div class="arc-head">',
+        '    <h1 class="arc-h1">EDITING ARCHIVE</h1>',
+        '    <p class="arc-sub">THE INTELLIGENCE DATABASE</p>',
+        '    <span class="arc-id">ID: ' + code + '</span>',
+        '    <span class="arc-stamp">CLASSIFIED</span>',
+        '  </div>',
 
-      body.innerHTML = [
-        '<div class="oq-searchbar">' + searchIcon(),
-        '  <input type="text" data-q placeholder="昵称 / 号码" value="' + esc(query) + '" autocomplete="off">',
-        query ? '<button class="oq-clear" type="button" data-clear>' + closeIcon() + '</button>' : '',
-        '</div>',
-        pool.length ? '<div class="oq-section">可添加的人</div>' : '',
-        pool.length
-          ? '<div class="oq-pool">' + pool.map((p) => [
-            '<button class="oq-pool-item" type="button" data-pick="' + esc(p.id) + '">',
-            '<span class="oq-face ' + (p.cls || 'is-a') + '">' + esc(initial(p.name)) + '</span>',
-            '  <span class="oq-pool-main">',
-            '    <span class="oq-pool-name">' + esc(p.name) + '</span>',
-            '    <span class="oq-pool-sub">号码 ' + esc(p.number) + ' · ' + esc(p.sign) + '</span>',
-            '  </span>',
-            '</button>'
-          ].join('')).join('') + '</div>'
-          : kw
-            ? [
-              '<div class="oq-empty-box">没有找到「' + esc(query.trim()) + '」<br>不存在的人可以自己建一个</div>',
-              '<button class="oq-btn is-primary" type="button" data-create>创建「' + esc(query.trim()) + '」</button>'
-            ].join('')
-            : '<div class="oq-empty-box">还没有可添加的人<br>输入一个名字，自己建一个</div>'
+        '  <div class="arc-photo-row">',
+        '    <div class="arc-photo-wrap">',
+        '      <button class="arc-photo" type="button" data-photo>' +
+               (draft.photo
+                 ? '<img src="' + esc(draft.photo) + '" alt="">'
+                 : ARC_CAM + '<span>Change Photo</span>') +
+             '</button>',
+        '      <button class="arc-imgurl" type="button" data-imgurl>Use IMG URL</button>',
+        '    </div>',
+        '    <label class="arc-name">',
+        '      <span class="arc-label">TARGET NAME / CODENAME</span>',
+        '      <input type="text" data-name maxlength="16" placeholder="Name or Codename" value="' + esc(draft.name) + '" autocomplete="off">',
+        '    </label>',
+        '  </div>',
+
+        '  <div class="arc-facts">',
+        '    <div><span class="arc-label">STATUS</span><b>EDITING</b></div>',
+        '    <div><span class="arc-label">WECHAT</span><input type="text" data-number maxlength="20" placeholder="可选" value="' + esc(draft.number) + '"></div>',
+        '    <div><span class="arc-label">UPDATE</span><b>' + ymd() + '</b></div>',
+        '  </div>',
+
+        '  <div class="arc-row2">',
+        '    <div class="arc-tags">',
+        '      <span class="arc-label">TAGS</span>',
+        '      <div class="arc-tagline">',
+        '        <input type="text" data-taginput maxlength="8" placeholder="Add tag...">',
+        '        <button class="arc-add" type="button" data-addtag>ADD</button>',
+        '      </div>',
+        '      <div class="arc-taglist">' + tagHTML() + '</div>',
+        '    </div>',
+        '    <div class="arc-tz">',
+        '      <span class="arc-label">TIMEZONE</span>',
+        '      <div class="arc-box">SYSTEM</div>',
+        '    </div>',
+        '  </div>',
+
+        '  <div class="arc-ratio-row">',
+        '    <div class="arc-ratio">',
+        '      <span class="arc-label">PHOTO WALL RATIO</span>',
+        '      <div class="arc-chips">' + ARC_RATIOS.map((r) =>
+                 '<button class="arc-chip' + (draft.ratio === r ? ' is-on' : '') + '" type="button" data-ratio="' + r + '">' + r + '</button>'
+               ).join('') + '</div>',
+        '      <span class="arc-label">CARD SIZE</span>',
+        '      <div class="arc-chips">' + ARC_SIZES.map((s) =>
+                 '<button class="arc-chip' + (draft.size === s ? ' is-on' : '') + '" type="button" data-size="' + s + '">' + s + '</button>'
+               ).join('') + '</div>',
+        '    </div>',
+        '    <div class="arc-preview">?</div>',
+        '  </div>',
+
+        '  <div class="arc-block">',
+        '    <span class="arc-tab">PERSONA / TRAITS</span>',
+        '    <textarea data-persona maxlength="600" placeholder="Describe background, personality...">' + esc(draft.persona) + '</textarea>',
+        '  </div>',
+
+        '  <div class="arc-block">',
+        '    <span class="arc-tab">PERSONALITY</span>',
+        '    <textarea data-personality maxlength="300" placeholder="Character personality traits...">' + esc(draft.personality) + '</textarea>',
+        '  </div>',
+        '</section>'
       ].join('');
+    }
 
-      const input = body.querySelector('[data-q]');
-      input.addEventListener('input', () => {
-        query = input.value;
-        renderSearch();
-        const again = body.querySelector('[data-q]');
-        again.focus();
-        again.setSelectionRange(query.length, query.length);
+    function pickPhoto() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          draft.photo = String(reader.result || '');
+          paint(true);
+        };
+        reader.readAsDataURL(file);
       });
+      input.click();
+    }
 
-      const clear = body.querySelector('[data-clear]');
-      if (clear) clear.addEventListener('click', () => { query = ''; renderSearch(); });
-
-      Miya.$$('[data-pick]', body).forEach((btn) => {
-        btn.addEventListener('click', () => {
-          target = POOL.filter((p) => p.id === btn.dataset.pick)[0] || null;
-          if (target) { step = 'profile'; paint(); }
+    function bindUntag() {
+      Miya.$$('[data-untag]', scroll).forEach((b) => {
+        b.addEventListener('click', () => {
+          draft.tags.splice(Number(b.dataset.untag), 1);
+          const box = scroll.querySelector('.arc-taglist');
+          if (box) box.innerHTML = tagHTML();
+          bindUntag();
         });
       });
+    }
 
-      const create = body.querySelector('[data-create]');
-      if (create) create.addEventListener('click', () => {
-        target = {
-          id: 'c' + Date.now(),
-          name: query.trim(),
-          number: '',
-          sign: '刚加的新朋友。',
-          cls: 'is-' + 'abc'[hash(query) % 3],
-          online: true
-        };
-        step = 'profile';
-        paint();
+    function bindSheet() {
+      const name = scroll.querySelector('[data-name]');
+      name.addEventListener('input', () => { draft.name = name.value; });
+      const num = scroll.querySelector('[data-number]');
+      num.addEventListener('input', () => { draft.number = num.value; });
+      const persona = scroll.querySelector('[data-persona]');
+      persona.addEventListener('input', () => { draft.persona = persona.value; });
+      const pers = scroll.querySelector('[data-personality]');
+      pers.addEventListener('input', () => { draft.personality = pers.value; });
+
+      scroll.querySelector('[data-photo]').addEventListener('click', pickPhoto);
+      scroll.querySelector('[data-imgurl]').addEventListener('click', () => {
+        const url = window.prompt('粘贴图片地址', /^data:/.test(draft.photo) ? '' : draft.photo);
+        if (url === null) return;
+        draft.photo = url.trim();
+        paint(true);
       });
 
-      setTimeout(() => { if (step === 'search' && document.body.contains(input)) input.focus(); }, 40);
+      const tagInput = scroll.querySelector('[data-taginput]');
+      const addTag = () => {
+        const v = tagInput.value.trim();
+        if (!v) return;
+        if (draft.tags.indexOf(v) < 0 && draft.tags.length < 6) draft.tags.push(v);
+        tagInput.value = '';
+        scroll.querySelector('.arc-taglist').innerHTML = tagHTML();
+        bindUntag();
+      };
+      scroll.querySelector('[data-addtag]').addEventListener('click', addTag);
+      tagInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addTag(); }
+      });
+      bindUntag();
+
+      Miya.$$('[data-ratio]', scroll).forEach((b) => {
+        b.addEventListener('click', () => { draft.ratio = b.dataset.ratio; paint(true); });
+      });
+      Miya.$$('[data-size]', scroll).forEach((b) => {
+        b.addEventListener('click', () => { draft.size = b.dataset.size; paint(true); });
+      });
     }
 
-    /* --- 阶段二：详细资料 --- */
-    function renderProfile() {
-      body.innerHTML = [
-        '<div class="oq-profile">',
-        '  <span class="oq-face ' + (target.cls || 'is-a') + '">' + esc(initial(target.name)) + '</span>',
-        '  <div class="oq-profile-name">' + esc(target.name) + '</div>',
-        target.number ? '<div class="oq-profile-line">号码 ' + esc(target.number) + '</div>' : '<div class="oq-profile-line">新朋友</div>',
-        '  <p class="oq-profile-sign">' + esc(target.sign || '这个人什么也没写。') + '</p>',
-        '</div>',
-        '<button class="oq-btn is-primary" type="button" data-add>添加到通讯录</button>'
+    /* --- 阶段二：朋友验证 --- */
+    function greetHTML() {
+      return [
+        '<section class="arc-sheet">',
+        '  <div class="arc-head">',
+        '    <h1 class="arc-h1">FRIEND REQUEST</h1>',
+        '    <p class="arc-sub">SEND A GREETING</p>',
+        '    <span class="arc-id">TO: ' + esc(draft.name || 'UNKNOWN') + '</span>',
+        '  </div>',
+        '  <div class="arc-block" style="border-top:0;padding-top:10px">',
+        '    <span class="arc-tab">MESSAGE</span>',
+        '    <textarea class="arc-ta" data-greeting maxlength="80">' + esc(greeting) + '</textarea>',
+        '  </div>',
+        '</section>'
       ].join('');
-
-      body.querySelector('[data-add]').addEventListener('click', () => { step = 'greeting'; paint(); });
     }
 
-    /* --- 阶段三：朋友验证 --- */
-    function renderGreeting() {
-      body.innerHTML = [
-        '<div class="oq-section">发送添加朋友申请</div>',
-        '<textarea class="oq-textarea" data-greeting maxlength="80">' + esc(greeting) + '</textarea>',
-        '<button class="oq-btn is-primary" type="button" data-send>发送</button>',
-        '<button class="oq-btn is-ghost" type="button" data-cancel>取消</button>'
-      ].join('');
+    function paintFoot() {
+      if (step === 'sheet') {
+        foot.innerHTML = '<button class="arc-ghost" type="button" data-cancel>取消</button>' +
+          '<button class="arc-primary" type="button" data-next>下一步 · 打招呼</button>';
+        foot.querySelector('[data-cancel]').addEventListener('click', leave);
+        foot.querySelector('[data-next]').addEventListener('click', () => {
+          const box = scroll.querySelector('[data-name]');
+          const n = (box.value || '').trim();
+          if (!n) {
+            Miya.toast('先给他起个名字');
+            box.focus();
+            return;
+          }
+          draft.name = n;
+          step = 'greet';
+          paint();
+        });
+        return;
+      }
 
-      const area = body.querySelector('[data-greeting]');
-      area.addEventListener('input', () => { greeting = area.value; });
-      setTimeout(() => area.focus(), 40);
-
-      body.querySelector('[data-cancel]').addEventListener('click', () => { step = 'profile'; paint(); });
-      body.querySelector('[data-send]').addEventListener('click', () => {
-        const text = (body.querySelector('[data-greeting]').value || '').trim();
-        commit(text);
+      foot.innerHTML = '<button class="arc-ghost" type="button" data-skip>跳过</button>' +
+        '<button class="arc-primary" type="button" data-send>发送</button>';
+      foot.querySelector('[data-skip]').addEventListener('click', () => commit(''));
+      foot.querySelector('[data-send]').addEventListener('click', () => {
+        const area = scroll.querySelector('[data-greeting]');
+        commit((area ? area.value : '').trim());
       });
     }
 
     function commit(text) {
-      if (!target) { leave(); return; }
+      if (!draft.name) { leave(); return; }
       const arr = load();
-      if (arr.some((c) => c.id === target.id)) {
-        Miya.toast('已经加过这个人了');
+      if (arr.some((c) => c.name === draft.name)) {
+        Miya.toast('通讯录里已经有「' + draft.name + '」了');
         leave();
         return;
       }
 
       const t = nowText();
       const contact = {
-        id: target.id,
-        name: target.name,
+        id: 'c' + Date.now(),
+        name: draft.name,
         note: '',
-        number: target.number || '',
-        sign: target.sign || '',
-        cls: target.cls || 'is-a',
-        online: target.online !== false,
+        number: draft.number || '',
+        sign: draft.persona ? draft.persona.split('\n')[0].slice(0, 24) : '',
+        photo: draft.photo || '',
+        tags: draft.tags.slice(),
+        ratio: draft.ratio,
+        size: draft.size,
+        persona: draft.persona || '',
+        personality: draft.personality || '',
+        cls: 'is-' + 'abc'[hash(draft.name) % 3],
+        online: true,
         ts: Date.now(),
         messages: [],
         moments: []
@@ -640,7 +754,7 @@
 
       contact.messages.push({
         type: 'system',
-        text: ME.name + ' 已添加了 ' + target.name + '，现在可以开始聊天了。',
+        text: ME.name + ' 已添加了 ' + draft.name + '，现在可以开始聊天了。',
         t: t
       });
       if (text) contact.messages.push({ from: 'me', type: 'text', text: text, t: t });
@@ -653,21 +767,27 @@
       arr.push(contact);
       save(arr);
 
-      Miya.toast('已添加 ' + target.name);
+      Miya.toast('已创建 ' + draft.name);
       currentTab = 'chat';
       location.hash = '#/app/chat/' + contact.id;
     }
 
-    function paint() {
-      renderHead();
-      if (step === 'search') { renderSearch(); return; }
-      if (step === 'profile') { renderProfile(); return; }
-      renderGreeting();
+    function paint(keep) {
+      const top = scroll.scrollTop;
+      scroll.innerHTML = step === 'sheet' ? sheetHTML() : greetHTML();
+      if (step === 'sheet') {
+        bindSheet();
+      } else {
+        const g = scroll.querySelector('[data-greeting]');
+        g.addEventListener('input', () => { greeting = g.value; });
+        setTimeout(() => g.focus(), 60);
+      }
+      paintFoot();
+      scroll.scrollTop = keep ? top : 0;
     }
 
     paint();
   }
-
   /* ============ 5. 新的朋友 ============ */
   function requestsView(host) {
     enterFull();
