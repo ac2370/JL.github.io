@@ -83,7 +83,7 @@ window.APP_CONFIG = {
   desktopApps: ['diary', 'theater', 'bridge', 'music', 'nest', 'beautify'],
 
   /* ---------- 桌面第二排（四列小图标） ---------- */
-  desktopApps2: ['calendar', 'weather', 'market', 'device'],
+  desktopApps2: ['calendar', 'weather', 'memo', 'device'],
 
   /* ---------- Dock 图标 ---------- */
   dockApps: ['worldbook', 'chat', 'photos', 'settings'],
@@ -963,4 +963,117 @@ window.APP_CONFIG = {
   });
 })();
 
+/* ================= js/modules/weather.js ================= */
 
+/* =========================================================
+ * 天气小组件（前端壳）
+ * 目前用 FALLBACK 静态数据渲染。接后端时只改 USE_BACKEND = true，
+ * 让 /.netlify/functions/weather 返回：
+ *   { city:'西安', temp:12, desc:'多云转晴', high:15, low:4, code:'partly' }
+ * code 可选：sunny | partly | cloudy | rain | snow | night
+ * 调试：控制台执行 Miya.weather.render({ code:'rain', temp:9, desc:'小雨', high:11, low:6 })
+ * =======================================================*/
+(function () {
+  'use strict';
+
+  var W = function (inner) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" ' +
+           'stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
+  };
+
+  var WX_ICON = {
+    sunny:  W('<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M18.5 5.5l-1.4 1.4M6.9 17.1l-1.4 1.4"/>'),
+    partly: W('<circle cx="8.2" cy="8" r="2.8"/><path d="M8.2 3.3v1.1M8.2 11.6v1.1M3.5 8h1.1M11.8 8h1.1M4.9 4.7l.78.78M10.7 4.7l-.78.78"/><path d="M9.8 19.4h7a2.8 2.8 0 0 0 .2-5.6 3.9 3.9 0 0 0-7.1-1 2.9 2.9 0 0 0-.1 6.6z"/>'),
+    cloudy: W('<path d="M6.6 17.4h10a3.6 3.6 0 0 0 .3-7.2 5.1 5.1 0 0 0-9.5-1.3 3.8 3.8 0 0 0-.8 8.5z"/><path d="M8.4 20.6h7.2"/>'),
+    rain:   W('<path d="M6.8 16h9.6a3.2 3.2 0 0 0 .3-6.4 4.6 4.6 0 0 0-8.6-1.2 3.4 3.4 0 0 0-1.3 7.6z"/><path d="M8.8 19l-.7 1.8M12 19l-.7 1.8M15.2 19l-.7 1.8"/>'),
+    snow:   W('<path d="M6.8 15.4h9.6a3.2 3.2 0 0 0 .3-6.4 4.6 4.6 0 0 0-8.6-1.2 3.4 3.4 0 0 0-1.3 7.6z"/><circle cx="9" cy="19.2" r=".85"/><circle cx="12" cy="20.8" r=".85"/><circle cx="15" cy="19.2" r=".85"/>'),
+    night:  W('<path d="M20.2 14.8A8.4 8.4 0 0 1 9.2 3.8a8.4 8.4 0 1 0 11 11z"/><path d="M16.4 5.2l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/>')
+  };
+
+  /* ------- 接后端开关 ------- */
+  var USE_BACKEND = false;
+  var ENDPOINT = '/.netlify/functions/weather';
+
+  /* ------- 后端没数据时的兜底 ------- */
+  var FALLBACK = { city: '西安', temp: 12, desc: '多云转晴', high: 15, low: 4, code: 'partly' };
+
+  var root = null, el = {}, timer = null;
+
+  function pick() {
+    root = document.getElementById('weather-mini');
+    if (!root) return false;
+    el = {
+      city: root.querySelector('[data-wm="city"]'),
+      icon: root.querySelector('[data-wm="icon"]'),
+      temp: root.querySelector('[data-wm="temp"]'),
+      desc: root.querySelector('[data-wm="desc"]'),
+      high: root.querySelector('[data-wm="high"]'),
+      low:  root.querySelector('[data-wm="low"]')
+    };
+    return true;
+  }
+
+  function setState(state) {
+    if (!root) return;
+    root.setAttribute('data-state', state);
+    ['temp', 'desc', 'high', 'low'].forEach(function (k) {
+      if (el[k]) el[k].classList.toggle('wm-skeleton', state === 'loading');
+    });
+  }
+
+  /* 设置页里填了城市就优先用它 */
+  function baseData() {
+    var d = {};
+    for (var k in FALLBACK) d[k] = FALLBACK[k];
+    try {
+      var c = window.Miya && Miya.store ? Miya.store.get('cfg.city', '') : '';
+      if (c) d.city = c;
+    } catch (e) {}
+    return d;
+  }
+
+  function render(data) {
+    if (!root && !pick()) return;
+    var d = baseData();
+    if (data) for (var j in data) if (data[j] !== undefined && data[j] !== null) d[j] = data[j];
+
+    el.city.textContent = d.city;
+    el.icon.innerHTML = WX_ICON[d.code] || WX_ICON.partly;
+    el.temp.innerHTML = d.temp + '<span class="wm-deg">°</span>';
+    el.desc.textContent = d.desc;
+    el.high.textContent = 'H ' + d.high + '°';
+    el.low.textContent  = 'L ' + d.low + '°';
+    setState('ready');
+  }
+
+  function loading() {
+    if (!root && !pick()) return;
+    setState('loading');
+  }
+
+  function load() {
+    loading();
+    clearTimeout(timer);
+
+    if (!USE_BACKEND) {
+      timer = setTimeout(function () { render(FALLBACK); }, 500);
+      return;
+    }
+
+    fetch(ENDPOINT, { headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(render)
+      .catch(function () { render(FALLBACK); });   // 接口挂了也不留空白
+  }
+
+  function init() { if (pick()) render(FALLBACK); }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+  if (!window.Miya) window.Miya = {};
+  window.Miya.weather = { render: render, load: load, loading: loading, preview: render };
+})();
