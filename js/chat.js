@@ -2,16 +2,19 @@
  * js/chat.js
  * 聊天模块（老版手机 QQ）：消息 / 联系人 / 动态 + 对话框
  * ---------------------------------------------------------
- * 联系人是一等公民：聊天记录和动态都挂在联系人身上，
- * 所以在「联系人」里点 + 新增一个人，消息列表和动态页会同时出现他。
+ * 结构参考 doremy1203/doremy.float.phone 的 contacts 实现：
+ *   - ChatContact 是一等公民（这里额外挂了消息与动态）
+ *   - 添加好友走「搜索 → 详细资料 → 朋友验证」三段，
+ *     成功后写一条系统消息再进会话
+ *   - 联系人按拼音首字母分组，右侧字母索引
  *
  * 路由：
- *   #/app/chat            三页（消息 / 联系人 / 动态）
- *   #/app/chat/new        新建联系人（独立页面）
- *   #/app/chat/<id>       和某人的对话框
+ *   #/app/chat              三页（消息 / 联系人 / 动态）
+ *   #/app/chat/new          添加朋友（搜索 → 资料 → 验证）
+ *   #/app/chat/requests     新的朋友
+ *   #/app/chat/<id>         和某人的对话框
  *
- * 前端不保存任何 API Key，也不直接请求任何 AI 服务商。
- * 所有 AI 请求都发到 Netlify Function：/.netlify/functions/chat
+ * 前端不保存任何 API Key，AI 请求统一走 /.netlify/functions/chat
  * =======================================================*/
 (function () {
   'use strict';
@@ -36,13 +39,23 @@
   }
 
   /* ============ 1. 数据 ============ */
+  /* Miya.store 内部会加 miya. 前缀，这里只写后半段 */
   const KEY = 'chat.contacts.v5';
+  const REQ_KEY = 'chat.requests.v1';
+  const ME = { id: 'me', name: '(^_^)', face: '我' };
+
   const esc = (s) => Miya.esc(s == null ? '' : s);
   const nowText = () => Miya.hhmm(new Date());
 
   const load = () => Miya.store.get(KEY, []);
   const save = (list) => Miya.store.set(KEY, list);
   const findContact = (list, id) => list.filter((c) => c.id === id)[0];
+
+  /* 可搜索到的人。
+     现在留空：一开始没有任何联系人，名字由你自己建。
+     以后接了后端搜索（像 float 的角色库），把搜索结果塞进这里即可，
+     搜索 → 详细资料 → 朋友验证 三段流程不用改。 */
+  const POOL = [];
 
   /* ============ 2. 小工具 ============ */
   const initial = (name) => {
@@ -57,7 +70,6 @@
     return Math.abs(h);
   }
 
-  /* 头像灰度：三档，按 id 固定分配，同一个人每次都一样 */
   function faceOf(c) {
     const raw = String((c && c.cls) || '');
     if (/^is-[abc]$/.test(raw)) return raw;
@@ -66,11 +78,12 @@
 
   function summary(c) {
     const list = c.messages || [];
-    if (!list.length) return '还没有聊过';
+    if (!list.length) return c.number ? ('号码 ' + c.number) : '还没有聊过';
     const m = list[list.length - 1];
+    if (m.type === 'system') return m.text;
     if (m.type === 'voice') return '[语音] ' + (m.dur || '') + '"';
     if (m.type === 'transfer') return '[转账] ' + m.amount;
-    return m.text;
+    return (m.from === 'me' ? '我: ' : '') + m.text;
   }
 
   const lastTime = (c) => {
@@ -88,12 +101,7 @@
   }
 
   function emptyBox(title, hint) {
-    return [
-      '<div class="oq-empty">',
-      '  <div>' + esc(title) + '</div>',
-      '  <div>' + esc(hint) + '</div>',
-      '</div>'
-    ].join('');
+    return '<div class="oq-empty"><div>' + esc(title) + '</div><div>' + esc(hint) + '</div></div>';
   }
 
   function avatar(c, extra) {
@@ -101,9 +109,89 @@
       esc(initial(c ? c.name : '?')) + '</span>';
   }
 
+  /* 拼音首字母：姓名常用字静态表，查不到归 # */
+  const PY_SOURCE = {
+    A: '阿安艾爱敖奥',
+    B: '白百柏班包宝鲍贝卞别宾冰波伯卜步毕边炳博',
+    C: '蔡曹岑柴常畅超陈成程池迟崔春楚储从丛淳传纯慈聪',
+    D: '戴单党邓狄刁丁董窦杜段端道德东冬旦迪典定栋都豆顿',
+    E: '鄂恩',
+    F: '范方房费冯凤符傅付富斐枫芳飞芬峰锋',
+    G: '甘高葛耿弓龚宫顾关管桂郭国谷古固冠光广果',
+    H: '韩郝何贺洪侯胡花华黄惠慧海涵汉航浩禾荷恒红宏虹虎化淮欢环辉汇会',
+    J: '姬纪季冀贾简江姜蒋焦解金靳景敬居鞠佳嘉建剑娇杰洁捷今津瑾京晶静久菊娟君俊',
+    K: '康孔寇匡邝柯可克凯楷珂科坤',
+    L: '赖蓝郎劳雷冷黎李厉利连莲梁廖林凌刘柳龙娄卢鲁陆路吕罗骆洛乐兰岚朗蕾莉丽礼力立联良亮列琳铃玲领流六露璐伦',
+    M: '马麦满毛茅梅孟米苗闵明莫牟穆玛曼漫芒茂眉美蒙梦迷密绵敏铭模默木沐',
+    N: '那纳南倪聂宁牛农努娜乃奈男楠妮年念凝妞暖诺',
+    O: '欧区',
+    P: '潘庞裴彭皮平蒲濮浦培佩朋鹏品萍朴',
+    Q: '戚齐祁钱强乔秦邱秋屈曲权全泉青清晴庆琼群琪琦启千茜倩巧芹琴沁卿',
+    R: '冉饶任荣容阮芮瑞蕊仁日融如茹汝锐润',
+    S: '萨赛桑沙山商尚邵佘申沈盛施石时史舒帅双水司松宋苏孙索素思斯四随岁穗莎珊善少绍深生圣诗世守书树霜顺硕丝',
+    T: '谈谭汤唐陶滕田佟童涂屠泰太棠涛桃特天甜亭婷彤桐同图团',
+    W: '万汪王卫魏温文翁巫邬吴伍武韦惟维伟纬未蔚味渭慰雯婉望',
+    X: '西奚习席夏鲜向项萧肖谢辛邢幸熊徐许薛旬雪璇轩宣玄学勋迅秀修欣心新星兴行杏雄旭绪续',
+    Y: '严言阎颜晏杨姚叶易殷尹应尤于余俞虞禹郁喻元袁岳云恽亚雅燕阳洋遥耀野业一衣依仪宜义艺忆亦奕益毅音银印英莹颖影永勇优幽悠友有又右幼愉宇雨语玉育裕誉渊缘远苑月悦越芸韵',
+    Z: '曾查翟詹章张赵甄郑支钟周朱诸祝庄卓邹祖左宗紫子自字梓竹主珠柱转壮准琢姿资滋总纵走族钻最尊佐作坐座'
+  };
+
+  /* 常用字补充表：称呼、日常字、常见名用字，减少落到 # 的情况 */
+  const PY_EXTRA = {
+    A: '啊哎唉唉俺按暗昂',
+    B: '八巴把爸吧拔罢白百摆败拜班般板半办伴帮包宝饱保报抱杯背悲北贝备被本笨逼比笔必毕闭边变便遍标表别宾冰兵并病拨波播伯博补不布步部',
+    C: '擦猜才材财采彩菜参餐残蚕灿仓藏操草册侧测层叉查茶察差拆柴馋缠产常长尝场畅唱抄超朝潮吵车彻尘沉衬称城成呈承诚乘惩橙吃池迟持尺齿赤翅冲充虫崇抽仇愁丑臭出初除厨楚处触川穿传船串窗床闯创吹垂春纯唇词慈此刺次聪从丛粗促醋催脆村存寸错',
+    D: '搭打大呆代带待袋戴单担心丹胆但担淡蛋当挡党荡刀导岛倒到道得德的灯等低敌底地第弟点电店垫殿叼吊调掉爹叠丁盯顶定丢东冬董懂动冻洞都斗豆逗督独读堵杜度渡端短段断堆队对吨蹲顿多朵躲',
+    E: '额恶饿儿而耳二',
+    F: '发罚法帆翻凡烦反返饭方房防访放飞非肥废费分纷粉份丰风封疯峰逢凤夫扶服浮符福府父付妇负附复副富',
+    G: '该改盖干甘敢感刚钢港高告哥歌格个各给根跟更工公功共勾姑孤古谷股骨鼓固故瓜挂乖怪关观官管惯光广归规鬼贵桂滚锅国果过',
+    H: '哈孩海害含寒喊汉汗好号浩喝合何和河荷核盒贺黑很恨恒红宏虹洪后厚候呼忽胡湖虎互户护花华划画话怀坏欢还环缓换黄灰挥辉回悔汇会惠昏婚混活火伙或货',
+    J: '击鸡积基激及吉级极即急集几己挤计记纪技季既继加夹家甲假价架尖坚间肩减检简见件建剑健渐江姜将讲奖匠交娇胶角脚叫教街节结姐解介界借今金津紧进近京经惊精井景警净静境九久酒旧救就居局举巨句具剧聚卷决绝军君俊珺',
+    K: '咖卡开凯刊看康抗考靠科棵可克刻客课肯空孔恐控口扣哭苦库裤夸块快宽款狂况亏昆困扩',
+    L: '拉来蓝篮懒烂郎狼朗浪劳老乐雷累冷离李里理力立丽利连莲脸练恋良凉梁两亮聊列林临淋灵玲铃零领令刘流留六龙楼露陆路鹿绿乱略伦轮论罗落',
+    M: '妈麻马吗埋买卖麦满慢忙猫毛没眉梅每美妹门们萌蒙梦迷米密蜜眠面苗秒妙民敏名明鸣命摸模摩磨末墨默母木目沐幕慕',
+    N: '拿哪那内嫩能你尼泥年念娘鸟您宁牛农弄努怒女暖诺',
+    O: '哦欧偶',
+    P: '爬怕拍排牌派盘判盼旁胖跑泡陪培赔佩配喷盆朋碰批皮疲匹偏篇漂票拼贫品平评苹凭瓶扑铺朴普谱',
+    Q: '七妻期齐其奇骑棋旗起气汽器千牵签前钱浅欠枪强墙抢敲桥巧悄切亲芹琴勤青轻清情晴请庆穷秋求球区曲屈取去圈全权泉拳劝缺却确裙群',
+    R: '然燃染让饶绕惹热人忍认任扔仍日荣容融柔肉如乳入软锐瑞润若弱',
+    S: '撒洒赛三伞散桑扫嫂色森杀沙啥傻晒山闪扇善伤商上尚烧少绍舌蛇舍设社射谁深身神沈审甚生声胜师诗施十石时识实拾食史使始世市式事试视是收手守首受书叔舒树数刷帅双水睡顺说丝司私思斯死四寺松送宋搜苏俗诉素速宿酸算虽随岁碎孙所索锁',
+    T: '他她它塔台太谈弹汤唐堂糖躺逃桃陶讨套特疼腾提题体替天添田甜挑条跳贴铁听亭庭停挺通同桐童头投图涂土兔团推腿退托拖脱',
+    W: '挖哇歪外弯完玩晚碗万王网往忘望危威为围唯维伟尾委卫未位味喂温文闻问我握屋无五午武舞务物',
+    X: '西吸希息稀席习洗喜系细下夏先仙鲜闲显现线相香想向像消小晓校笑些写谢心辛欣新信星兴行醒姓幸兄雄熊休修秀需徐许序续宣选学雪寻训小珺',
+    Y: '压呀牙芽雅亚烟严言岩眼演央羊阳杨洋养样邀摇咬药要爷也业叶夜一衣依医仪宜已以义艺忆议亦意因音银引饮印应英迎影硬用优忧悠尤由油游友有又右于余鱼愉与宇羽雨语玉育遇元园员原圆源远院愿约月悦越云允运韵雅燕',
+    Z: '杂再在咱赞早造则怎增扎炸摘窄粘展站张章涨招找照折者这真针珍阵振镇争征整正证支只知织直值职植止纸指至志制治质中忠终钟种众重州周洲粥朱珠猪竹主住助注祝专转庄装壮状追准捉桌资子紫字自走足族组祖钻嘴最罪醉尊昨左作坐做'
+  };
+
+  const PY_INDEX = (function () {
+    const map = {};
+    [PY_SOURCE, PY_EXTRA].forEach((src) => {
+      Object.keys(src).forEach((letter) => {
+        for (const ch of src[letter]) map[ch] = letter;
+      });
+    });
+    return map;
+  })();
+
+  function pyInitial(name) {
+    const s = String(name || '').trim();
+    if (!s) return '#';
+    const first = s[0];
+    if (/[A-Za-z]/.test(first)) return first.toUpperCase();
+    if (/[0-9]/.test(first)) return '#';
+    return PY_INDEX[first] || '#';
+  }
+
+  /* 备注查不到时退回昵称的首字母 */
+  function contactInitial(c) {
+    const a = pyInitial(c.note || c.name);
+    if (a !== '#') return a;
+    return pyInitial(c.name);
+  }
+
   /* ============ 3. 三页骨架 ============ */
   let currentTab = 'chat';
-  let newFrom = 'contacts';
+  let filterText = '';
 
   function enterFull() {
     const c = Miya.$('#app-view-container');
@@ -114,21 +202,21 @@
     if (tab === 'chat') {
       return [
         '<header class="oq-head">',
-        '  <span class="oq-face is-a">我</span>',
+        '  <span class="oq-face is-a">' + esc(ME.face) + '</span>',
         '  <div class="oq-me">',
         '    <div class="oq-me-info">',
-        '      <span class="oq-me-name">(^_^)<i class="oq-dot is-off"></i></span>',
+        '      <span class="oq-me-name">' + esc(ME.name) + '<i class="oq-dot is-off"></i></span>',
         '      <span class="oq-me-state">离线</span>',
         '    </div>',
         '  </div>',
-        '  <button class="oq-plus" type="button" data-new aria-label="添加联系人">' + plusIcon() + '</button>',
+        '  <button class="oq-plus" type="button" data-new aria-label="添加朋友">' + plusIcon() + '</button>',
         '</header>'
       ].join('');
     }
     return [
       '<header class="oq-head">',
       '  <span class="oq-head-title">' + (tab === 'contacts' ? '联系人' : '动态') + '</span>',
-      '  <button class="oq-plus" type="button" data-new aria-label="添加联系人">' + plusIcon() + '</button>',
+      '  <button class="oq-plus" type="button" data-new aria-label="添加朋友">' + plusIcon() + '</button>',
       '</header>'
     ].join('');
   }
@@ -149,11 +237,14 @@
   function shell(host) {
     enterFull();
     host.className = 'app-page oq-host';
+    const showSearch = currentTab === 'chat' || currentTab === 'contacts';
     host.innerHTML = [
       '<div class="oq-app">',
       headHTML(currentTab),
-      currentTab === 'chat'
-        ? '<div class="oq-search" data-search>' + searchIcon() + '<span>搜索</span></div>'
+      showSearch
+        ? '<div class="oq-search">' + searchIcon() +
+          '<input type="text" data-filter placeholder="' + (currentTab === 'chat' ? '搜索' : '搜索联系人') + '" value="' + esc(filterText) + '">' +
+          '</div>'
         : '',
       '<div class="oq-body" data-list></div>',
       tabbarHTML(currentTab),
@@ -164,17 +255,22 @@
       btn.addEventListener('click', () => {
         if (currentTab === btn.dataset.tab) return;
         currentTab = btn.dataset.tab;
+        filterText = '';
         shell(host);
       });
     });
 
     host.querySelector('[data-new]').addEventListener('click', () => {
-      newFrom = currentTab;
       location.hash = '#/app/chat/new';
     });
 
-    const search = host.querySelector('[data-search]');
-    if (search) search.addEventListener('click', () => Miya.toast('搜索还没接'));
+    const input = host.querySelector('[data-filter]');
+    if (input) {
+      input.addEventListener('input', () => {
+        filterText = input.value;
+        paint(host);
+      });
+    }
 
     paint(host);
   }
@@ -182,52 +278,119 @@
   function paint(host) {
     const list = host.querySelector('[data-list]');
     if (!list) return;
+    list.className = 'oq-body';
+    const app = host.querySelector('.oq-app');
+    const oldAlpha = app.querySelector('.oq-alpha');
+    if (oldAlpha) oldAlpha.remove();
+
     if (currentTab === 'moments') { momentsView(host, list); return; }
-    if (currentTab === 'contacts') { contactsView(list); return; }
+    if (currentTab === 'contacts') { contactsView(list, app); return; }
     chatView(list);
   }
 
   /* ---------- 3.1 消息 ---------- */
   function chatView(list) {
-    const all = sorted(load());
+    const kw = filterText.trim().toLowerCase();
+    let all = sorted(load());
+    if (kw) all = all.filter((c) => ((c.name || '') + ' ' + (c.note || '') + ' ' + summary(c)).toLowerCase().indexOf(kw) >= 0);
+
     list.innerHTML = all.length
       ? all.map((c) => [
         '<button class="oq-item" type="button" data-open="' + esc(c.id) + '">',
         avatar(c),
         '  <span class="oq-item-main">',
         '    <span class="oq-item-top">',
-        '      <span class="oq-item-name">' + esc(c.name) + '</span>',
+        '      <span class="oq-item-name">' + esc(c.note || c.name) + '</span>',
         '      <span class="oq-item-time">' + esc(lastTime(c)) + '</span>',
         '    </span>',
         '    <span class="oq-item-sub">' + esc(summary(c)) + '</span>',
         '  </span>',
         '</button>'
       ].join('')).join('')
-      : emptyBox('还没有聊天', '点右上角的 +，先加一个人');
+      : emptyBox(kw ? '没有匹配的会话' : '还没有聊天', kw ? '换个词试试' : '点右上角的 +，先加一个人');
 
     bindOpen(list);
   }
 
   /* ---------- 3.2 联系人 ---------- */
-  function contactsView(list) {
+  function contactsView(list, app) {
+    list.classList.add('is-contacts');
+    const kw = filterText.trim().toLowerCase();
     const all = load();
-    list.innerHTML = all.length
-      ? all.map((c) => [
-        '<button class="oq-item" type="button" data-open="' + esc(c.id) + '">',
-        avatar(c),
+    const filtered = kw
+      ? all.filter((c) => ((c.name || '') + ' ' + (c.note || '') + ' ' + (c.number || '')).toLowerCase().indexOf(kw) >= 0)
+      : all;
+
+    const groups = {};
+    filtered.forEach((c) => {
+      const L = contactInitial(c);
+      (groups[L] = groups[L] || []).push(c);
+    });
+    const letters = Object.keys(groups).sort((a, b) => (a === '#' ? 1 : b === '#' ? -1 : a.localeCompare(b)));
+
+    let html = '';
+
+    if (!kw) {
+      html += [
+        '<button class="oq-item is-contacts" type="button" data-requests>',
+        '  <span class="oq-face is-new">' + contactIcon() + '</span>',
         '  <span class="oq-item-main">',
-        '    <span class="oq-item-top">',
-        '      <span class="oq-item-name">' + esc(c.name) + '</span>',
-        '      <span class="oq-item-time">' + esc(lastTime(c)) + '</span>',
-        '    </span>',
-        '    <span class="oq-item-sub">' + esc(c.note || ((c.messages || []).length ? ('最近：' + summary(c)) : '这个人很安静，什么也没写')) + '</span>',
+        '    <span class="oq-item-top"><span class="oq-item-name">新的朋友</span></span>',
+        '    <span class="oq-item-sub">' + (pendingCount() ? (pendingCount() + ' 条待处理') : '暂无待处理') + '</span>',
         '  </span>',
         '  <span class="oq-item-arrow">' + chevronRight() + '</span>',
         '</button>'
-      ].join('')).join('')
-      : emptyBox('还没有联系人', '点右上角的 +，进入新建联系人');
+      ].join('');
+    }
+
+    if (!filtered.length) {
+      html += emptyBox(kw ? '没有找到这个人' : '还没有联系人', kw ? '换个名字试试' : '点右上角的 +，建一个人');
+    } else {
+      letters.forEach((L) => {
+        html += '<div class="oq-letter-head" data-letter="' + L + '">' + L + '</div>';
+        groups[L].forEach((c) => {
+          html += [
+            '<button class="oq-item is-contacts" type="button" data-open="' + esc(c.id) + '">',
+            avatar(c),
+            '  <span class="oq-item-main">',
+            '    <span class="oq-item-top">',
+            '      <span class="oq-item-name">' + esc(c.note || c.name) + '</span>',
+            '      <span class="oq-item-time">' + esc(lastTime(c)) + '</span>',
+            '    </span>',
+            '    <span class="oq-item-sub">' + esc(c.note ? c.name : (c.number ? ('号码 ' + c.number) : '这个人很安静，什么也没写')) + '</span>',
+            '  </span>',
+            '  <span class="oq-item-arrow">' + chevronRight() + '</span>',
+            '</button>'
+          ].join('');
+        });
+      });
+    }
+
+    list.innerHTML = html;
+
+    const reqBtn = list.querySelector('[data-requests]');
+    if (reqBtn) reqBtn.addEventListener('click', () => { location.hash = '#/app/chat/requests'; });
 
     bindOpen(list);
+
+    if (letters.length > 1 && !kw) {
+      const bar = document.createElement('div');
+      bar.className = 'oq-alpha';
+      bar.innerHTML = letters.map((L) => '<button type="button" data-letter-go="' + L + '">' + L + '</button>').join('');
+      app.appendChild(bar);
+      Miya.$$('[data-letter-go]', bar).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const head = list.querySelector('[data-letter="' + btn.dataset.letterGo + '"]');
+          if (!head) return;
+          const delta = head.getBoundingClientRect().top - list.getBoundingClientRect().top;
+          list.scrollTop += delta - 1;
+        });
+      });
+    }
+  }
+
+  function pendingCount() {
+    return (Miya.store.get(REQ_KEY, []) || []).filter((r) => r.status === 'pending').length;
   }
 
   /* ---------- 3.3 动态 ---------- */
@@ -274,16 +437,11 @@
       if (!text) { Miya.toast('先写点内容吧'); return; }
 
       const arr = load();
-      if (!findContact(arr, 'me')) {
-        arr.push({ id: 'me', name: '我', cls: 'is-a', note: '', messages: [], moments: [], ts: Date.now() });
+      if (!findContact(arr, ME.id)) {
+        arr.push({ id: ME.id, name: ME.name, cls: 'is-a', note: '', number: '', messages: [], moments: [], ts: Date.now() });
       }
-      findContact(arr, 'me').moments.unshift({
-        id: 'my' + Date.now(),
-        ts: Date.now(),
-        time: '刚刚',
-        text: text,
-        likes: 0,
-        liked: false
+      findContact(arr, ME.id).moments.unshift({
+        id: 'my' + Date.now(), ts: Date.now(), time: '刚刚', text: text, likes: 0, liked: false
       });
       save(arr);
       Miya.toast('已发布');
@@ -296,7 +454,7 @@
       '<article class="oq-post">',
       '  <div class="oq-post-top">',
       '    <span class="oq-face ' + faceOf(who) + '">' + esc(initial(who.name)) + '</span>',
-      '    <span class="oq-post-name">' + esc(who.name) + '</span>',
+      '    <span class="oq-post-name">' + esc(who.note || who.name) + '</span>',
       '    <span class="oq-post-time">' + esc(m.time || '') + '</span>',
       '  </div>',
       '  <p class="oq-post-text">' + esc(m.text) + '</p>',
@@ -320,95 +478,237 @@
     });
   }
 
-  /* ============ 4. 新建联系人（独立页面） ============ */
-  function newView(host) {
+  /* ============ 4. 添加朋友：搜索 → 详细资料 → 朋友验证 ============ */
+  function addFriendView(host) {
     enterFull();
+    let step = 'search';
+    let query = '';
+    let target = null;
+    let greeting = '我是' + ME.name;
+
     host.className = 'app-page oq-host';
-    const pool = ['is-a', 'is-b', 'is-c'];
-    const cls = pool[hash(String(Date.now())) % 3];
+    host.innerHTML = '<div class="oq-app oq-new"><div data-head></div><div class="oq-add-body" data-body></div></div>';
+    const head = host.querySelector('[data-head]');
+    const body = host.querySelector('[data-body]');
 
-    host.innerHTML = [
-      '<div class="oq-app oq-new">',
-      '  <header class="oq-nav">',
-      '    <button class="oq-nav-btn" type="button" data-cancel>取消</button>',
-      '    <div class="oq-nav-mid"><span class="oq-nav-name">新建联系人</span></div>',
-      '    <button class="oq-nav-btn is-end" type="button" data-save>保存</button>',
-      '  </header>',
-      '  <div class="oq-new-body">',
-      '    <div class="oq-face oq-new-face ' + cls + '" data-preview>?</div>',
-      '    <div class="oq-new-card">',
-      '      <label class="oq-field-row"><span>昵称</span>',
-      '        <input type="text" name="name" maxlength="12" placeholder="必填" autocomplete="off">',
-      '      </label>',
-      '      <label class="oq-field-row"><span>备注</span>',
-      '        <input type="text" name="note" maxlength="18" placeholder="比如：哥哥" autocomplete="off">',
-      '      </label>',
-      '    </div>',
-      '    <p class="oq-hint">保存之后，<b>消息</b>、<b>联系人</b>、<b>动态</b> 里都会出现这个人，点开就能开始聊天。</p>',
-      '  </div>',
-      '</div>'
-    ].join('');
-
-    const nameInput = host.querySelector('input[name="name"]');
-    const noteInput = host.querySelector('input[name="note"]');
-    const preview = host.querySelector('[data-preview]');
-    const card = host.querySelector('.oq-new-card');
-
-    nameInput.addEventListener('input', () => {
-      preview.textContent = nameInput.value.trim() ? initial(nameInput.value.trim()) : '?';
-    });
-
-    setTimeout(() => nameInput.focus(), 60);
-
-    host.querySelector('[data-cancel]').addEventListener('click', () => {
-      currentTab = newFrom;
-      location.hash = '#/app/chat';
-    });
-
-    function submit() {
-      const name = nameInput.value.trim();
-      if (!name) {
-        card.classList.remove('oq-new-shake');
-        void card.offsetWidth;
-        card.classList.add('oq-new-shake');
-        Miya.toast('先写个昵称吧');
-        nameInput.focus();
-        return;
-      }
-      const arr = load();
-      if (arr.some((c) => c.name === name)) { Miya.toast('已经有这个人了'); return; }
-
-      arr.push({
-        id: 'c' + Date.now(),
-        name: name,
-        note: noteInput.value.trim(),
-        cls: cls,
-        online: true,
-        ts: Date.now(),
-        messages: [],
-        moments: [{
-          id: 'sys' + Date.now(),
-          ts: Date.now(),
-          time: '刚刚',
-          text: '加入了小手机',
-          system: true,
-          likes: 0,
-          liked: false
-        }]
-      });
-      save(arr);
-      Miya.toast('已添加 ' + name);
+    function leave() {
       currentTab = 'contacts';
       location.hash = '#/app/chat';
     }
 
-    host.querySelector('[data-save]').addEventListener('click', submit);
-    host.querySelectorAll('input').forEach((el) => {
-      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    function renderHead() {
+      const title = step === 'search' ? '添加朋友' : step === 'profile' ? '详细资料' : '朋友验证';
+      head.innerHTML = [
+        '<header class="oq-nav">',
+        '  <button class="oq-nav-btn" type="button" data-back>' + chevronLeft() + '</button>',
+        '  <div class="oq-nav-mid"><span class="oq-nav-name">' + title + '</span></div>',
+        '  <button class="oq-nav-btn is-end" type="button" data-close>关闭</button>',
+        '</header>'
+      ].join('');
+      head.querySelector('[data-back]').addEventListener('click', () => {
+        if (step === 'greeting') { step = 'profile'; paint(); return; }
+        if (step === 'profile') { step = 'search'; paint(); return; }
+        leave();
+      });
+      head.querySelector('[data-close]').addEventListener('click', leave);
+    }
+
+    /* --- 阶段一：搜索 --- */
+    function renderSearch() {
+      const kw = query.trim().toLowerCase();
+      const added = load().map((c) => c.id);
+      const pool = POOL.filter((p) => added.indexOf(p.id) < 0)
+        .filter((p) => !kw || (p.name + ' ' + p.number + ' ' + p.sign).toLowerCase().indexOf(kw) >= 0);
+
+      body.innerHTML = [
+        '<div class="oq-searchbar">' + searchIcon(),
+        '  <input type="text" data-q placeholder="昵称 / 号码" value="' + esc(query) + '" autocomplete="off">',
+        query ? '<button class="oq-clear" type="button" data-clear>' + closeIcon() + '</button>' : '',
+        '</div>',
+        pool.length ? '<div class="oq-section">可添加的人</div>' : '',
+        pool.length
+          ? '<div class="oq-pool">' + pool.map((p) => [
+            '<button class="oq-pool-item" type="button" data-pick="' + esc(p.id) + '">',
+            '<span class="oq-face ' + (p.cls || 'is-a') + '">' + esc(initial(p.name)) + '</span>',
+            '  <span class="oq-pool-main">',
+            '    <span class="oq-pool-name">' + esc(p.name) + '</span>',
+            '    <span class="oq-pool-sub">号码 ' + esc(p.number) + ' · ' + esc(p.sign) + '</span>',
+            '  </span>',
+            '</button>'
+          ].join('')).join('') + '</div>'
+          : kw
+            ? [
+              '<div class="oq-empty-box">没有找到「' + esc(query.trim()) + '」<br>不存在的人可以自己建一个</div>',
+              '<button class="oq-btn is-primary" type="button" data-create>创建「' + esc(query.trim()) + '」</button>'
+            ].join('')
+            : '<div class="oq-empty-box">还没有可添加的人<br>输入一个名字，自己建一个</div>'
+      ].join('');
+
+      const input = body.querySelector('[data-q]');
+      input.addEventListener('input', () => {
+        query = input.value;
+        renderSearch();
+        const again = body.querySelector('[data-q]');
+        again.focus();
+        again.setSelectionRange(query.length, query.length);
+      });
+
+      const clear = body.querySelector('[data-clear]');
+      if (clear) clear.addEventListener('click', () => { query = ''; renderSearch(); });
+
+      Miya.$$('[data-pick]', body).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          target = POOL.filter((p) => p.id === btn.dataset.pick)[0] || null;
+          if (target) { step = 'profile'; paint(); }
+        });
+      });
+
+      const create = body.querySelector('[data-create]');
+      if (create) create.addEventListener('click', () => {
+        target = {
+          id: 'c' + Date.now(),
+          name: query.trim(),
+          number: '',
+          sign: '刚加的新朋友。',
+          cls: 'is-' + 'abc'[hash(query) % 3],
+          online: true
+        };
+        step = 'profile';
+        paint();
+      });
+
+      setTimeout(() => { if (step === 'search' && document.body.contains(input)) input.focus(); }, 40);
+    }
+
+    /* --- 阶段二：详细资料 --- */
+    function renderProfile() {
+      body.innerHTML = [
+        '<div class="oq-profile">',
+        '  <span class="oq-face ' + (target.cls || 'is-a') + '">' + esc(initial(target.name)) + '</span>',
+        '  <div class="oq-profile-name">' + esc(target.name) + '</div>',
+        target.number ? '<div class="oq-profile-line">号码 ' + esc(target.number) + '</div>' : '<div class="oq-profile-line">新朋友</div>',
+        '  <p class="oq-profile-sign">' + esc(target.sign || '这个人什么也没写。') + '</p>',
+        '</div>',
+        '<button class="oq-btn is-primary" type="button" data-add>添加到通讯录</button>'
+      ].join('');
+
+      body.querySelector('[data-add]').addEventListener('click', () => { step = 'greeting'; paint(); });
+    }
+
+    /* --- 阶段三：朋友验证 --- */
+    function renderGreeting() {
+      body.innerHTML = [
+        '<div class="oq-section">发送添加朋友申请</div>',
+        '<textarea class="oq-textarea" data-greeting maxlength="80">' + esc(greeting) + '</textarea>',
+        '<button class="oq-btn is-primary" type="button" data-send>发送</button>',
+        '<button class="oq-btn is-ghost" type="button" data-cancel>取消</button>'
+      ].join('');
+
+      const area = body.querySelector('[data-greeting]');
+      area.addEventListener('input', () => { greeting = area.value; });
+      setTimeout(() => area.focus(), 40);
+
+      body.querySelector('[data-cancel]').addEventListener('click', () => { step = 'profile'; paint(); });
+      body.querySelector('[data-send]').addEventListener('click', () => {
+        const text = (body.querySelector('[data-greeting]').value || '').trim();
+        commit(text);
+      });
+    }
+
+    function commit(text) {
+      if (!target) { leave(); return; }
+      const arr = load();
+      if (arr.some((c) => c.id === target.id)) {
+        Miya.toast('已经加过这个人了');
+        leave();
+        return;
+      }
+
+      const t = nowText();
+      const contact = {
+        id: target.id,
+        name: target.name,
+        note: '',
+        number: target.number || '',
+        sign: target.sign || '',
+        cls: target.cls || 'is-a',
+        online: target.online !== false,
+        ts: Date.now(),
+        messages: [],
+        moments: []
+      };
+
+      contact.messages.push({
+        type: 'system',
+        text: ME.name + ' 已添加了 ' + target.name + '，现在可以开始聊天了。',
+        t: t
+      });
+      if (text) contact.messages.push({ from: 'me', type: 'text', text: text, t: t });
+
+      contact.moments.push({
+        id: 'sys' + Date.now(), ts: Date.now(), time: '刚刚',
+        text: '加入了小手机', system: true, likes: 0, liked: false
+      });
+
+      arr.push(contact);
+      save(arr);
+
+      Miya.toast('已添加 ' + target.name);
+      currentTab = 'chat';
+      location.hash = '#/app/chat/' + contact.id;
+    }
+
+    function paint() {
+      renderHead();
+      if (step === 'search') { renderSearch(); return; }
+      if (step === 'profile') { renderProfile(); return; }
+      renderGreeting();
+    }
+
+    paint();
+  }
+
+  /* ============ 5. 新的朋友 ============ */
+  function requestsView(host) {
+    enterFull();
+    host.className = 'app-page oq-host';
+    const list = Miya.store.get(REQ_KEY, []) || [];
+    const pending = list.filter((r) => r.status === 'pending');
+
+    host.innerHTML = [
+      '<div class="oq-app oq-new">',
+      '  <header class="oq-nav">',
+      '    <button class="oq-nav-btn" type="button" data-back>' + chevronLeft() + '</button>',
+      '    <div class="oq-nav-mid"><span class="oq-nav-name">新的朋友</span></div>',
+      '    <button class="oq-nav-btn is-end" type="button" data-new>添加</button>',
+      '  </header>',
+      '  <div class="oq-body" data-list>',
+      pending.length
+        ? pending.map((r) => [
+          '<div class="oq-item">',
+          '  <span class="oq-face is-a">' + esc(initial(r.name)) + '</span>',
+          '  <span class="oq-item-main">',
+          '    <span class="oq-item-top"><span class="oq-item-name">' + esc(r.name) + '</span>',
+          '      <span class="oq-item-time">' + esc(r.t || '') + '</span></span>',
+          '    <span class="oq-item-sub">' + esc(r.text || '请求添加你为朋友') + '</span>',
+          '  </span>',
+          '</div>'
+        ].join('')).join('')
+        : emptyBox('暂无新的朋友', '有人加你的时候会出现在这里'),
+      '  </div>',
+      '</div>'
+    ].join('');
+
+    host.querySelector('[data-back]').addEventListener('click', () => {
+      currentTab = 'contacts';
+      location.hash = '#/app/chat';
+    });
+    host.querySelector('[data-new]').addEventListener('click', () => {
+      location.hash = '#/app/chat/new';
     });
   }
 
-  /* ============ 5. 对话框 ============ */
+  /* ============ 6. 对话框 ============ */
   function threadView(host, id) {
     enterFull();
     const c = findContact(load(), id);
@@ -420,7 +720,7 @@
       '  <header class="oq-nav">',
       '    <button class="oq-nav-btn" type="button" data-back aria-label="返回">' + chevronLeft() + '</button>',
       '    <div class="oq-nav-mid">',
-      '      <span class="oq-nav-name">' + esc(c.name) + '</span>',
+      '      <span class="oq-nav-name">' + esc(c.note || c.name) + '</span>',
       '      <span class="oq-nav-state"><i class="oq-dot' + (c.online === false ? ' is-off' : '') + '"></i>' + (c.online === false ? '离线' : '在线') + '</span>',
       '    </div>',
       '    <button class="oq-nav-btn is-end" type="button" data-menu aria-label="更多">' + menuIcon() + '</button>',
@@ -507,8 +807,7 @@
       sending = true;
       const typing = document.createElement('div');
       typing.className = 'oq-row them';
-      typing.innerHTML = avatar(target) +
-        '<div class="oq-cell"><div class="oq-bubble">对方正在输入…</div></div>';
+      typing.innerHTML = avatar(target) + '<div class="oq-cell"><div class="oq-bubble">对方正在输入…</div></div>';
       log.appendChild(typing);
       log.scrollTop = log.scrollHeight;
 
@@ -521,7 +820,6 @@
 
       if (typing.parentNode) typing.parentNode.removeChild(typing);
       if (!document.body.contains(log)) return;
-
       if (!reply) { Miya.toast('对方还没上线'); return; }
 
       const arr2 = load();
@@ -537,10 +835,12 @@
   }
 
   function rowHTML(c, m) {
+    if (m.type === 'system') {
+      return '<div class="oq-sys">' + esc(m.text) + '</div>';
+    }
+
     const side = m.from === 'me' ? 'me' : 'them';
-    const ava = side === 'me'
-      ? '<span class="oq-face is-a">我</span>'
-      : avatar(c);
+    const ava = side === 'me' ? '<span class="oq-face is-a">' + esc(ME.face) + '</span>' : avatar(c);
 
     let inner = '';
     if (m.type === 'voice') {
@@ -583,13 +883,14 @@
     return d < 0 ? 0 : d;
   }
 
-  /* ============ 6. 图标 ============ */
+  /* ============ 7. 图标 ============ */
   const S = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
 
   const chevronLeft = () => S('<path d="M15 4.5 7.5 12 15 19.5"/>');
   const chevronRight = () => S('<path d="M9.5 5 16 12l-6.5 7"/>');
   const plusIcon = () => S('<path d="M12 5v14M5 12h14"/>');
   const plusCircle = () => S('<circle cx="12" cy="12" r="8.6"/><path d="M12 8.4v7.2M8.4 12h7.2"/>');
+  const closeIcon = () => S('<path d="m6 6 12 12M18 6 6 18"/>');
   const searchIcon = () => S('<circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.6 15.6 4 4"/>');
   const menuIcon = () => S('<path d="M4 7h16M4 12h16M4 17h16"/>');
   const sendIcon = () => S('<path d="M5 12h13M12.5 6.5 18.5 12l-6 5.5"/>');
@@ -603,7 +904,7 @@
   const stickerIcon = () => S('<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4.2"/><path d="M8.4 10.2h.01M15.6 10.2h.01"/><path d="M8.8 14.6c.9 1 1.9 1.5 3.2 1.5s2.3-.5 3.2-1.5"/>');
   const bankIcon = () => S('<rect x="3" y="6" width="18" height="12" rx="2.4"/><path d="M3 10.4h18M6.6 14.6h3.2"/>');
 
-  /* ============ 7. 注册 ============ */
+  /* ============ 8. 注册 ============ */
   Miya.register({
     id: 'chat',
     name: '聊天',
@@ -611,7 +912,8 @@
     subtitle: '消息 · 联系人 · 动态',
     render(host, ctx) {
       const param = ctx && ctx.param ? ctx.param : '';
-      if (param === 'new') { newView(host); return; }
+      if (param === 'new') { addFriendView(host); return; }
+      if (param === 'requests') { requestsView(host); return; }
       if (param) { threadView(host, param); return; }
       shell(host);
     }
