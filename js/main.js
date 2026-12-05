@@ -211,6 +211,29 @@ window.APP_CONFIG = {
     $('#weekday').textContent = WEEK[d.getDay()];
   }
 
+  /* ---------------- 接口配置（对话 / 生图 / 语音） ----------------
+     存在本机 localStorage，前端可以直接改；留空就用 Netlify 环境变量那套。
+     chat 的请求会把它带在 body.api 里，由后端函数覆盖环境变量。 */
+  const API_KEYS = { chat: 'api.chat', image: 'api.image', voice: 'api.voice' };
+
+  const api = {
+    get(kind) {
+      const d = store.get(API_KEYS[kind] || API_KEYS.chat, null);
+      return (d && typeof d === 'object') ? d : {};
+    },
+    set(kind, val) {
+      store.set(API_KEYS[kind] || API_KEYS.chat, val || {});
+    },
+    clear(kind) {
+      store.del(API_KEYS[kind] || API_KEYS.chat);
+    },
+    /* 三项都填了才算一次完整配置 */
+    ready(kind) {
+      const c = api.get(kind);
+      return !!(String(c.baseUrl || '').trim() && String(c.apiKey || '').trim());
+    }
+  };
+
   /* ---------------- 应用注册表 ---------------- */
   const registry = new Map();
   const state = { currentApp: null };
@@ -218,6 +241,7 @@ window.APP_CONFIG = {
   const Miya = {
     version: '1.0.0',
     store,
+    api,
     state,
     settings,
     saveSettings,
