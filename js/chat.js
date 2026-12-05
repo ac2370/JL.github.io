@@ -288,6 +288,25 @@
     return '<span class="' + cls + '">' + esc(initial(c ? c.name : '?')) + '</span>';
   }
 
+  /* 自己的脸：身份卡里传过头像就用头像，否则退回「我」字（或调用方给的字） */
+  function meFace(fallback) {
+    const av = (window.Miya && Miya.Identity && Miya.Identity.avatar()) || '';
+    return av ? '<img class="oq-face-img" src="' + esc(av) + '" alt="">' : esc(fallback || ME.face);
+  }
+
+  /* 设置里改完身份，列表页顶栏立刻跟着换，不用退出重进 */
+  let meHeadBound = false;
+  function bindMeHead() {
+    if (meHeadBound) return;
+    meHeadBound = true;
+    window.addEventListener('user-identity-updated', () => {
+      const f = document.querySelector('.oq-host .oq-home');
+      if (f) f.innerHTML = meFace();
+      const nm = document.querySelector('.oq-host .oq-me-name');
+      if (nm && nm.firstChild && nm.firstChild.nodeType === 3) nm.firstChild.nodeValue = ME.name;
+    });
+  }
+
   /* 拼音首字母：姓名常用字静态表，查不到归 # */
   const PY_SOURCE = {
     A: '阿安艾爱敖奥',
@@ -381,7 +400,7 @@
     if (tab === 'chat') {
       return [
         '<header class="oq-head">',
-        '  <span class="oq-face is-a oq-home" role="button" tabindex="0" data-home aria-label="回到桌面">' + esc(ME.face) + '</span>',
+        '  <span class="oq-face is-a oq-home" role="button" tabindex="0" data-home aria-label="回到桌面">' + meFace() + '</span>',
         '  <div class="oq-me">',
         '    <div class="oq-me-info">',
         '      <span class="oq-me-name">' + esc(ME.name) + '<i class="oq-dot is-off"></i></span>',
@@ -422,6 +441,7 @@
 
   function shell(host) {
     enterFull();
+    bindMeHead();
     host.className = 'app-page oq-host';
     const showSearch = currentTab === 'chat' || currentTab === 'contacts';
     host.innerHTML = [
@@ -683,11 +703,12 @@
         imgs.map((src) => '<span class="oq-post-img"><img src="' + esc(src) + '" alt="" loading="lazy"></span>').join('') +
         '</div>'
       : '';
+    const isMe = who.id === ME.id;
     return [
       '<article class="oq-post">',
       '  <div class="oq-post-top">',
-      '    <span class="oq-face ' + faceOf(who) + '">' + esc(initial(who.name)) + '</span>',
-      '    <span class="oq-post-name">' + esc(who.note || who.name) + '</span>',
+      '    <span class="oq-face ' + faceOf(who) + '">' + (isMe ? meFace(initial(who.name)) : esc(initial(who.name))) + '</span>',
+      '    <span class="oq-post-name">' + esc(isMe ? ME.name : (who.note || who.name)) + '</span>',
       '    <span class="oq-post-time">' + esc(m.time || '') + '</span>',
       '  </div>',
       m.text ? '  <p class="oq-post-text">' + esc(m.text) + '</p>' : '',
@@ -3203,10 +3224,7 @@
     }
 
     const side = m.from === 'me' ? 'me' : 'them';
-    const meAv = (window.Miya && Miya.Identity && Miya.Identity.avatar()) || '';
-    const ava = side === 'me'
-      ? '<span class="oq-face is-a">' + (meAv ? '<img class="oq-face-img" src="' + esc(meAv) + '" alt="">' : esc(ME.face)) + '</span>'
-      : avatar(c);
+    const ava = side === 'me' ? '<span class="oq-face is-a">' + meFace() + '</span>' : avatar(c);
 
     let inner = '';
     if (m.type === 'voice') {
@@ -3396,7 +3414,20 @@
           '\n不用主动招供，也别逐条复述；聊到相关的地方，让情绪和措辞自然受一点影响就好。'
       };
     }
+    const wxText = weatherNote();
+    if (wxText && messages[0] && messages[0].role === 'system') {
+      messages[0] = {
+        role: 'system',
+        content: messages[0].content + '\n\n' + wxText
+      };
+    }
     return messages;
+  }
+
+  /* 天气：接上和风后，让 TA 知道「对方那边」今天什么天气 */
+  function weatherNote() {
+    if (!window.Miya || !Miya.weather || !Miya.weather.note) return '';
+    try { return String(Miya.weather.note() || '').trim(); } catch (e) { return ''; }
   }
 
   async function summarize(id, opts) {
@@ -3507,6 +3538,10 @@
       : [{ role: 'system', content: systemPrompt(c) }].concat(history);
     if (memo.text && hasWorld && messages[0] && messages[0].role === 'system') {
       messages[0] = { role: 'system', content: messages[0].content + '\n\n【长期记忆】\n' + memo.text };
+    }
+    const wxNudge = weatherNote();
+    if (wxNudge && messages[0] && messages[0].role === 'system') {
+      messages[0] = { role: 'system', content: messages[0].content + '\n\n' + wxNudge };
     }
     messages.push({
       role: 'user',
