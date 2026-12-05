@@ -1,13 +1,16 @@
 /* =========================================================
  * js/world.js —— 世界层（纯数据 + 提示词组装，不含 UI）
  * ---------------------------------------------------------
- * 三张表，全部以 Character.id（我们这边是 contact.id）为唯一外键：
+ * 四张表，全部以 Character.id（我们这边是 contact.id）为唯一外键：
  *   world.books.v1     词条世界书  Book / Entry
  *   world.groups.v1    世界卷宗    分组 + 人物关系
  *   world.bindings.v1  绑定槽位    全局默认 + 按角色覆盖
+ *   world.preset.v1    提示词排版  块顺序 / 开关 / 采样参数 / 回复清理
  *
- * 对外：Miya.World.buildMessages(character, history, userName)
- *       返回可直接丢给后端 function 的 messages 数组。
+ * 对外：
+ *   Miya.World.buildMessages(character, history, userName) → messages
+ *   Miya.World.applyClean(text, charName)                  → 清理后的回复
+ *   Miya.World.sampling()                                  → { temperature, maxTokens }
  * =======================================================*/
 (function () {
   'use strict';
@@ -18,6 +21,7 @@
   const BOOK_KEY = 'world.books.v1';
   const GROUP_KEY = 'world.groups.v1';
   const BIND_KEY = 'world.bindings.v1';
+  const PRESET_KEY = 'world.preset.v1';
 
   const DEFAULT_WORLD = {
     id: 'world_default',
@@ -27,6 +31,45 @@
     relations: [],
     createdAt: 0,
     updatedAt: 0
+  };
+
+  /* 提示词里的块。顺序 = 拼进 system 的顺序，off 里的不出现。
+     float 把这套叫 prompt_order；我们只有一条管道，压成固定几种块。 */
+  const PIECES = [
+    { id: 'world_before', name: '世界书 · 设定前' },
+    { id: 'core', name: '角色设定' },
+    { id: 'rules', name: '聊天规则' },
+    { id: 'world_after', name: '世界书 · 设定后' },
+    { id: 'relations', name: '世界关系' },
+    { id: 'time', name: '当前时间' }
+  ];
+
+  const RULES = [
+    '【聊天规则】',
+    '1. 只写这个人会发出来的消息，不要旁白、不要动作描写、不要括号里的心理活动。',
+    '2. 一次 1~2 句，短、口语，像真的在发手机消息。',
+    '3. 不要复述对方刚说的话，不要每句都反问。',
+    '4. 不知道的就含糊带过，不要编造设定以外的身份和经历。',
+    '5. 不要提你是 AI，也不要跳出角色解释自己。'
+  ].join('\n');
+
+  /* 回复清理规则：跑在模型回包之后、落库之前。
+     find 里的 {{char}} 会替换成当前角色名。 */
+  const DEFAULT_REGEX = [
+    { id: 'rx_prefix', name: '去掉「角色名：」前缀', on: true, find: '^\\s*[\\[【]?{{char}}[\\]】]?\\s*[:：]\\s*', flags: 'gm', repl: '' },
+    { id: 'rx_side', name: '删掉整行括号旁白', on: true, find: '^\\s*[（(][^）)\\n]{1,40}[）)]\\s*$', flags: 'gm', repl: '' },
+    { id: 'rx_act', name: '删掉 *动作* 描写', on: true, find: '\\*[^*\\n]{1,30}\\*', flags: 'g', repl: '' },
+    { id: 'rx_md', name: '去掉 markdown 星号', on: true, find: '\\*\\*|__', flags: 'g', repl: '' },
+    { id: 'rx_ai', name: '删掉「作为 AI」句式', on: true, find: '作为(一个)?(AI|人工智能|语言模型)[^。！？\\n]*[。！？]?', flags: 'g', repl: '' },
+    { id: 'rx_quote', name: '去掉整体包裹的引号', on: false, find: '^["“]([\\s\\S]*)["”]$', flags: '', repl: '$1' }
+  ];
+
+  const DEFAULT_PRESET = {
+    pieces: PIECES.map((p) => p.id),
+    off: [],
+    temperature: 0.9,
+    maxTokens: 400,
+    regex: DEFAULT_REGEX
   };
 
   /* ---------------- 存储 ---------------- */
@@ -50,6 +93,37 @@
     };
   }
   const saveBindings = (cfg) => Miya.store.set(BIND_KEY, cfg);
+
+  /* 预设归一：块顺序补齐、清掉已不存在的块；正则按 id 合并，缺的补默认 */
+  function loadPreset() {
+    const raw = Miya.store.get(PRESET_KEY, null) || {};
+    const known = PIECES.map((p) => p.id);
+    let pieces = Array.isArray(raw.pieces) ? raw.pieces.filter((id) => known.indexOf(id) >= 0) : [];
+    known.forEach((id) => { if (pieces.indexOf(id) < 0) pieces.push(id); });
+
+    const saved = Array.isArray(raw.regex) ? raw.regex : [];
+    const regex = DEFAULT_REGEX.map((d) => {
+      const hit = saved.filter((r) => r && r.id === d.id)[0];
+      return Object.assign({}, d, hit ? { on: hit.on !== false } : {});
+    });
+
+    return {
+      pieces: pieces,
+      off: Array.isArray(raw.off) ? raw.off.filter((id) => known.indexOf(id) >= 0) : [],
+      temperature: typeof raw.temperature === 'number' ? raw.temperature : DEFAULT_PRESET.temperature,
+      maxTokens: typeof raw.maxTokens === 'number' ? raw.maxTokens : DEFAULT_PRESET.maxTokens,
+      regex: regex
+    };
+  }
+  const savePreset = (p) => Miya.store.set(PRESET_KEY, p);
+
+  function sampling() {
+    const p = loadPreset();
+    return {
+      temperature: Math.min(2, Math.max(0, p.temperature)),
+      maxTokens: Math.min(2000, Math.max(80, Math.round(p.maxTokens)))
+    };
+  }
 
   /* ---------------- 绑定：两级兜底 ---------------- */
   /* float 是四级（全局 / App 默认 / 角色默认 / 角色在该 App 的覆盖）。
@@ -95,11 +169,18 @@
     const keys = keysOf(entry);
     if (!keys.length) return false;
 
-    const hay = String(contextText || '').toLowerCase();
-    const hit = keys.some((k) => hay.indexOf(k.toLowerCase()) >= 0);
+    const hay = String(contextText || '');
+    const low = hay.toLowerCase();
+    const hit = keys.some((k) => {
+      if (entry.use_regex) {
+        try { return new RegExp(k, 'i').test(hay); } catch (e) { return false; }
+      }
+      return low.indexOf(k.toLowerCase()) >= 0;
+    });
     if (!hit) return false;
 
     const p = typeof entry.probability === 'number' ? entry.probability : 100;
+    if (p <= 0) return false;
     if (p < 100 && Math.random() * 100 > p) return false;
     return true;
   }
@@ -110,7 +191,9 @@
       .replace(/\{\{char\}\}/g, ctx.char || '')
       .replace(/\{\{user\}\}/g, ctx.user || '')
       .replace(/\{\{description\}\}/g, ctx.description || '')
-      .replace(/\{\{personality\}\}/g, ctx.personality || '');
+      .replace(/\{\{personality\}\}/g, ctx.personality || '')
+      .replace(/\{\{time\}\}/g, ctx.time || '')
+      .replace(/\{\{weekday\}\}/g, ctx.weekday || '');
   }
 
   /* ---------------- 卷宗关系 ---------------- */
@@ -145,19 +228,36 @@
     return parts.join('\n');
   }
 
+  /* ---------------- 时间块 ---------------- */
+  const WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+  function timeText() {
+    const d = new Date();
+    const h = d.getHours();
+    const phase = h < 5 ? '凌晨' : h < 8 ? '早上' : h < 11 ? '上午'
+      : h < 13 ? '中午' : h < 17 ? '下午' : h < 19 ? '傍晚' : h < 23 ? '晚上' : '深夜';
+    const hm = ('0' + h).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    return '【当前时间】\n' + d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' +
+      WEEK[d.getDay()] + ' ' + hm + '（' + phase + '）';
+  }
+
   /* ---------------- 组装 ---------------- */
   function recentContext(history, n) {
     return history.slice(-(n || 10)).map((m) => m.content || '').join('\n');
   }
 
   function buildMessages(character, history, userName) {
+    const preset = loadPreset();
     const name = character && character.name ? character.name : '一个人';
     const me = userName || '我';
+    const now = new Date();
     const ctx = {
       char: name,
       user: me,
       description: (character && character.persona) || '',
-      personality: (character && character.personality) || ''
+      personality: (character && character.personality) || '',
+      time: ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2),
+      weekday: WEEK[now.getDay()]
     };
 
     const slot = resolveBinding(character && character.id);
@@ -176,7 +276,11 @@
         if (!text) return;
         const pos = entry.position || 'after_char';
         const order = typeof entry.insertion_order === 'number' ? entry.insertion_order : 100;
-        const item = { text: text, order: order, depth: typeof entry.depth === 'number' ? entry.depth : 4 };
+        const role = entry.role === 1 ? 'user' : entry.role === 2 ? 'assistant' : 'system';
+        const item = {
+          text: text, order: order, role: role,
+          depth: typeof entry.depth === 'number' ? entry.depth : 4
+        };
 
         if (pos === 'before_char') before.push(item);
         else if (pos === 'at_depth') atDepth.push(item);
@@ -196,36 +300,55 @@
     if (character && character.briefPersona) core.push('【关系摘要】\n' + character.briefPersona);
     if (character && character.tags && character.tags.length) core.push('【标签】' + character.tags.join('、'));
 
-    core.push([
-      '【聊天规则】',
-      '1. 只写这个人会发出来的消息，不要旁白、不要动作描写、不要括号里的心理活动。',
-      '2. 一次 1~2 句，短、口语，像真的在发手机消息。',
-      '3. 不要复述对方刚说的话，不要每句都反问。',
-      '4. 不知道的就含糊带过，不要编造设定以外的身份和经历。',
-      '5. 不要提你是 AI，也不要跳出角色解释自己。'
-    ].join('\n'));
-
     const rel = formatRelations(character && character.id, (id) => {
       if (id === (character && character.id)) return name;
       const found = (window.Miya && Miya.ChatPeek) ? Miya.ChatPeek.nameOf(id) : '';
       return found || '某人';
     });
 
+    const block = {
+      world_before: before.map((x) => x.text).join('\n\n'),
+      core: core.join('\n\n'),
+      rules: RULES,
+      world_after: after.map((x) => x.text).join('\n\n'),
+      relations: rel ? '【世界】\n' + rel : '',
+      time: timeText()
+    };
+
     const sysParts = [];
-    if (before.length) sysParts.push(before.map((x) => x.text).join('\n\n'));
-    sysParts.push(core.join('\n\n'));
-    if (after.length) sysParts.push(after.map((x) => x.text).join('\n\n'));
-    if (rel) sysParts.push('【世界】\n' + rel);
+    preset.pieces.forEach((id) => {
+      if (preset.off.indexOf(id) >= 0) return;
+      const text = block[id];
+      if (text) sysParts.push(text);
+    });
 
     const messages = [{ role: 'system', content: sysParts.join('\n\n') }].concat(history);
 
     /* at_depth：插进对话历史，depth=0 表示紧贴最后一条之前 */
     atDepth.forEach((item) => {
       const idx = Math.max(1, messages.length - 1 - Math.max(0, item.depth));
-      messages.splice(idx, 0, { role: 'system', content: item.text });
+      messages.splice(idx, 0, { role: item.role, content: item.text });
     });
 
     return messages;
+  }
+
+  /* ---------------- 回复清理 ---------------- */
+  function applyClean(text, charName) {
+    const preset = loadPreset();
+    let out = String(text == null ? '' : text);
+    const ctx = { char: charName || '', user: '', description: '', personality: '', time: '', weekday: '' };
+
+    preset.regex.forEach((r) => {
+      if (!r.on) return;
+      try {
+        const find = macro(r.find, ctx).replace(/\{\{(?!char|user|description|personality|time|weekday)[^}]*\}\}/g, '');
+        const re = new RegExp(find, r.flags || '');
+        out = out.replace(re, r.repl == null ? '' : r.repl);
+      } catch (e) { /* 坏规则跳过，不影响主流程 */ }
+    });
+
+    return out.replace(/\n{3,}/g, '\n\n').trim();
   }
 
   Miya.World = {
@@ -237,9 +360,16 @@
     saveBindings: saveBindings,
     resolveBinding: resolveBinding,
     setBinding: setBinding,
+    loadPreset: loadPreset,
+    savePreset: savePreset,
+    sampling: sampling,
     isActivated: isActivated,
     formatRelations: formatRelations,
+    timeText: timeText,
+    askClean: applyClean,
+    applyClean: applyClean,
     buildMessages: buildMessages,
+    PIECES: PIECES,
     DEFAULT_WORLD_ID: DEFAULT_WORLD.id
   };
 })();
