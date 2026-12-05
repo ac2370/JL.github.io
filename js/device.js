@@ -11,7 +11,7 @@
  *
  * 存储：miya.checkphone.manifest.v1 / snaps.v1 / unread.v1 / peeks.v1
  * 生成：Miya.askAI + Miya.World.buildMessages（人设 / 世界书 / 用户身份）
- * 投影：每次生成成功记一条「你翻了她的某 App」，chat.js 聊天时会读到
+ * 投影：每次生成成功记一条「你翻了 TA 的某 App」，chat.js 聊天时会读到
  * ========================================================================= */
 (function () {
   'use strict';
@@ -75,7 +75,7 @@
       name: '电话', kind: 'list', icon: 'a_phone',
       hint: '最近通话记录，按时间倒序。写清楚是谁、几点、通了多久、接没接。' +
         '要混着来：外卖快递的陌生号、家里人的未接、一个反复打来的号码、公司同事的短通话。' +
-        '让同一个号码出现两次，能看出她在躲谁或者舍不得接。'
+        '让同一个号码出现两次，能看出{P}在躲谁或者舍不得接。'
     },
     messages: {
       name: '信息', kind: 'chat', icon: 'a_messages',
@@ -85,7 +85,7 @@
     browser: {
       name: '浏览器', kind: 'list', icon: 'a_browser',
       hint: '浏览历史，要像真的被翻过的。搜索词写具体（「三宅一生 褶皱 真假」「失眠 要不要吃药」「租房 违约金 怎么算」），' +
-        '网页标题写成真网页的样子，停留时间能看出她在犹豫。不要全是一个主题，也不要每条都很正经。'
+        '网页标题写成真网页的样子，停留时间能看出{P}在犹豫。不要全是一个主题，也不要每条都很正经。'
     },
     photos: {
       name: '相册', kind: 'grid', icon: 'a_photos',
@@ -94,8 +94,8 @@
     },
     chat: {
       name: '聊天', kind: 'chat', icon: 'a_chat',
-      hint: '她和其他人的会话列表（不是你）。名字用真实称呼：同事、同学、妈妈、房东、一个只在深夜说话的人。' +
-        '最后一条要能看出这段关系的温度——对方只回了一个「嗯」，或者她发了一长段对方没回。'
+      hint: '{P}和其他人的会话列表（不是你）。名字用真实称呼：同事、同学、妈妈、房东、一个只在深夜说话的人。' +
+        '最后一条要能看出这段关系的温度——对方只回了一个「嗯」，或者{P}发了一长段对方没回。'
     },
     shop: {
       name: '购物', kind: 'list', icon: 'a_shop',
@@ -105,37 +105,37 @@
     assets: {
       name: '资产', kind: 'stat', icon: 'a_assets',
       hint: '第一条写总资产（就一个数字），第二条起写账户和流水。银行名、卡的性质（工资卡、信用卡）、余额、最近几笔收支。' +
-        '至少有一笔支出和她的处境对得上（房租、医药费、给家里寄的钱），不要全是正数。'
+        '至少有一笔支出和{P}的处境对得上（房租、医药费、给家里寄的钱），不要全是正数。'
     },
     memo: {
       name: '备忘录', kind: 'list', icon: 'a_memo',
-      hint: '她自己写的便签，不给人看的。要有：一句没发出去的话、一个待办清单、一个记不住的密码提示、一条跟钱有关的提醒。' +
+      hint: '{P}自己写的便签，不给人看的。要有：一句没发出去的话、一个待办清单、一个记不住的密码提示、一条跟钱有关的提醒。' +
         '短句，不完整也行，允许有错别字和没说完的半句。越私密越对。'
     },
     music: {
       name: '音乐', kind: 'player', icon: 'a_music',
-      hint: '第一条是此刻在听的那首，后面是最近播放和收藏。歌名歌手要具体、要对得上她的年纪和情绪，别全是大热歌。' +
-        '要有一首被她反复循环的，能从歌词看出这几天她不太好。'
+      hint: '第一条是此刻在听的那首，后面是最近播放和收藏。歌名歌手要具体、要对得上{P}的年纪和情绪，别全是大热歌。' +
+        '要有一首被{P}反复循环的，能从歌词看出这几天{P}不太好。'
     },
     reading: {
       name: '阅读', kind: 'list', icon: 'a_reading',
       hint: '在读的书、进度、划线。第一条写在读的那本和读到哪了（百分比）。' +
-        '书要符合她的职业和兴趣，划线写成真的被划过的句子，后面可以带她自己的想法。允许有一本读到一半放下的。'
+        '书要符合{P}的职业和兴趣，划线写成真的被划过的句子，后面可以带{P}自己的想法。允许有一本读到一半放下的。'
     },
     weibo: {
       name: '微博', kind: 'list', icon: 'a_weibo',
-      hint: '她自己发的、转发的、点赞的。语气是她本人，短，带情绪。' +
+      hint: '{P}自己发的、转发的、点赞的。语气是{P}本人，短，带情绪。' +
         '要有：一条没人点赞的深夜碎碎念、一条转发的行业内容、一条只写了几个字的。'
     },
     xhs: {
       name: '小红书', kind: 'list', icon: 'a_xhs',
-      hint: '她发的笔记、收藏、私信。笔记标题像真人写的（带具体数字或场景），收藏能看出她最近在琢磨什么（装修、减肥、送礼、怎么跟人开口）。' +
-        '私信里留一条她没回的。'
+      hint: '{P}发的笔记、收藏、私信。笔记标题像真人写的（带具体数字或场景），收藏能看出{P}最近在琢磨什么（装修、减肥、送礼、怎么跟人开口）。' +
+        '私信里留一条{P}没回的。'
     },
     mail: {
       name: '邮件', kind: 'list', icon: 'a_mail',
       hint: '收件箱。发件人、主题、一句话摘要。要有：一封工作邮件（改稿、报价、会议）、一封平台营销邮件、' +
-        '一封很久没联系的人发来的私人邮件、一封她还没点开的重要邮件。'
+        '一封很久没联系的人发来的私人邮件、一封{P}还没点开的重要邮件。'
     },
     takeout: {
       name: '外卖', kind: 'list', icon: 'a_takeout',
@@ -148,7 +148,7 @@
     },
     steam: {
       name: 'Steam', kind: 'list', icon: 'a_steam',
-      hint: '最近在玩的、总时长、愿望单。游戏名要真、要符合她的性格。要有一款玩了几百小时的老游戏，一款买了没开过的。'
+      hint: '最近在玩的、总时长、愿望单。游戏名要真、要符合{P}的性格。要有一款玩了几百小时的老游戏，一款买了没开过的。'
     },
     x: {
       name: 'X', kind: 'list', icon: 'a_x',
@@ -162,27 +162,27 @@
     },
     youtube: {
       name: 'YouTube', kind: 'list', icon: 'a_youtube',
-      hint: '观看历史和收藏。标题像真视频标题（带数字、带情绪词），能看出她的兴趣和这几天的状态。' +
+      hint: '观看历史和收藏。标题像真视频标题（带数字、带情绪词），能看出{P}的兴趣和这几天的状态。' +
         '要有一条深夜看的、一条反复看的（助眠、白噪音、某个人的 vlog）。'
     },
     insta: {
       name: 'Instagram', kind: 'grid', icon: 'a_insta',
-      hint: '她发的照片和配文。配文短，可以只有一个词或一个表情，别写成朋友圈长文。' +
+      hint: '{P}发的照片和配文。配文短，可以只有一个词或一个表情，别写成朋友圈长文。' +
         '要有：一张很久以前的、一张刚发的、一张只发了限时动态的。最多 6 条。'
     },
     bili: {
       name: 'B站', kind: 'list', icon: 'a_bili',
-      hint: '看的视频、收藏夹、追的 UP 主。标题像 B 站的真实标题（有梗），收藏夹的名字能说明她的爱好。' +
+      hint: '看的视频、收藏夹、追的 UP 主。标题像 B 站的真实标题（有梗），收藏夹的名字能说明{P}的爱好。' +
         '要有一条学习类、一条纯消遣。'
     },
     douban: {
       name: '豆瓣', kind: 'list', icon: 'a_douban',
       hint: '标记的书影音、短评、小组发言。短评要像真的豆瓣短评（口语、有观点、两三句）。' +
-        '小组发言能暴露她的处境，比如在某个组里问一个问题。'
+        '小组发言能暴露{P}的处境，比如在某个组里问一个问题。'
     },
     douyin: {
       name: '抖音', kind: 'list', icon: 'a_douyin',
-      hint: '点赞和收藏的视频。标题式短句，带情绪或反差。要有一条让她停下来的、一条纯搞笑、一条教程类。别全是同一个博主。'
+      hint: '点赞和收藏的视频。标题式短句，带情绪或反差。要有一条让{P}停下来的、一条纯搞笑、一条教程类。别全是同一个博主。'
     }
   };
 
@@ -216,12 +216,80 @@
   var K_SNAPS = 'checkphone.snaps.v1';
   var K_UNREAD = 'checkphone.unread.v1';
   var K_PEEKS = 'checkphone.peeks.v1';
+  var K_SET = 'checkphone.settings.v1';
+  var HIT_DEFAULT = 0.3;
 
   function readObj(key) {
     var v = Miya.store.get(key, null);
     return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
   }
   function writeObj(key, v) { Miya.store.set(key, v); }
+
+  /* ======================= 性别 ======================= */
+  /* 人设卡里怎么写就用哪个代词；拿不准就用 TA，别硬猜成「她」 */
+  var K_SEX = 'checkphone.sex.v1';
+  var FEM_WORDS = ['她', '女生', '女孩', '姑娘', '女人', '女性', '妈妈', '母亲', '女儿',
+    '姐姐', '妹妹', '闺蜜', '妻子', '太太', '女友', '女朋友', '老婆', '女士', '小姐', '姐', '妹'];
+  var MALE_WORDS = ['他', '男生', '男孩', '男人', '男性', '爸爸', '父亲', '儿子',
+    '哥哥', '弟弟', '兄弟', '丈夫', '男友', '男朋友', '老公', '先生', '小伙', '哥', '弟'];
+
+  function countWords(text, words) {
+    var n = 0;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      var at = 0;
+      while (true) {
+        var k = text.indexOf(w, at);
+        if (k < 0) break;
+        n++;
+        at = k + w.length;
+      }
+    }
+    return n;
+  }
+
+  /* 只看人设卡本身，不看聊天记录——聊天里「他」太杂，会污染判断 */
+  function guessSex(c) {
+    var text = [c.name, c.persona, c.personality, c.briefPersona, c.brief]
+      .filter(Boolean).join('\n');
+    if (!text) return 'ta';
+    var fem = countWords(text, FEM_WORDS);
+    var maleText = text.replace(/其他|他们|他人|他处|他日|他乡|他国|他方/g, '');
+    var male = countWords(maleText, MALE_WORDS);
+    if (fem > male) return 'she';
+    if (male > fem) return 'he';
+    return 'ta';
+  }
+
+  function sexOf(c) {
+    if (!c || !c.id) return 'ta';
+    var all = readObj(K_SEX);
+    var set = all[c.id];
+    if (set === 'she' || set === 'he' || set === 'ta') return set;
+    /* 档案台拿到的只有 id/name/avatar，人设得回原表里取 */
+    var full = (c.persona || c.personality) ? c : (charById(c.id) || c);
+    return guessSex(full);
+  }
+
+  /* 提示词里写 {P}，出网之前换成人设卡对应的那个字 */
+  function sexLabel(c) {
+    var s = sexOf(c);
+    return s === 'she' ? '她' : s === 'he' ? '他' : 'TA';
+  }
+  function fill(text, c) {
+    return String(text == null ? '' : text).replace(/\{P\}/g, function () { return sexLabel(c); });
+  }
+
+  /* 档案台上点一下代词：她 → 他 → TA → 她 */
+  function cycleSex(cid) {
+    var c = charById(cid) || { id: cid };
+    var order = ['she', 'he', 'ta'];
+    var next = order[(order.indexOf(sexOf(c)) + 1) % 3];
+    var all = readObj(K_SEX);
+    all[cid] = next;
+    writeObj(K_SEX, all);
+    return next;
+  }
 
   function getManifest(cid) {
     var all = readObj(K_MANIFEST);
@@ -280,11 +348,49 @@
     var all = readObj(K_PEEKS);
     return Array.isArray(all[cid]) ? all[cid] : [];
   }
-  function addPeek(cid, appId) {
+  function addPeek(cid, appId, n) {
     var all = readObj(K_PEEKS);
     var list = Array.isArray(all[cid]) ? all[cid] : [];
-    list.push({ app: appId, ts: Date.now() });
+    var item = { app: appId, ts: Date.now() };
+    if (n) item.n = n;
+    list.push(item);
     all[cid] = list.slice(-40);
+    writeObj(K_PEEKS, all);
+    return item.ts;
+  }
+  function getSettings() {
+    var o = readObj(K_SET);
+    var p = typeof o.discover === 'number' ? o.discover : HIT_DEFAULT;
+    return { discover: Math.max(0, Math.min(1, p)) };
+  }
+  function setDiscover(v) {
+    var o = readObj(K_SET);
+    o.discover = Math.max(0, Math.min(1, v));
+    writeObj(K_SET, o);
+  }
+  /* 看得越久越容易露：基础概率上最多再加 35%，十分钟封顶 */
+  function hitChance(sec) {
+    var base = getSettings().discover;
+    if (base <= 0) return 0;
+    if (base >= 1) return 1;
+    var bonus = Math.min(0.35, (sec / 600) * 0.35);
+    return Math.min(0.97, base + bonus);
+  }
+
+  /* 补上「停了多少秒」，顺手掷一次：这次到底有没有被发现 */
+  function stampPeek(cid, ts, dur) {
+    if (!ts) return;
+    var all = readObj(K_PEEKS);
+    var list = Array.isArray(all[cid]) ? all[cid] : [];
+    for (var i = list.length - 1; i >= 0; i--) {
+      if (list[i].ts === ts && list[i].dur == null) {
+        var sec = Math.max(4, Math.round(dur));
+        list[i].dur = sec;
+        if (list[i].hit == null) list[i].hit = Math.random() < hitChance(sec);
+        break;
+      }
+    }
+    all[cid] = list;
     writeObj(K_PEEKS, all);
   }
   function clearPeeks(cid) {
@@ -470,7 +576,7 @@
 
     /* 她记得的事 */
     var memoText = String((c && c.memo && c.memo.text) || '').trim();
-    if (memoText) lines.push('【她记得的关于「' + ME_NAME + '」的事】\n' + memoText);
+    if (memoText) lines.push('【{P}记得的关于「' + ME_NAME + '」的事】\n' + memoText);
 
     /* 你们最近说过的话 */
     try {
@@ -489,13 +595,13 @@
     lines.push([
       '要求：',
       '1. 写的是这个人自己留下的东西，不要写成小说旁白，也不要解释你在做什么。',
-      '2. 内容要跟上面的处境对得上：她最近在忙什么、和谁有来往、有没有钱上的压力，' +
+      '2. 内容要跟上面的处境对得上：{P}最近在忙什么、和谁有来往、有没有钱上的压力，' +
         '都该在某个 App 里露出一点痕迹，前后别打架。',
-      '3. 但别把所有 App 都写成关于「' + ME_NAME + '」的——大部分是她自己的生活，' +
+      '3. 但别把所有 App 都写成关于「' + ME_NAME + '」的——大部分是{P}自己的生活，' +
         '你只是刚好翻到了。'
     ].join('\n'));
 
-    return lines.join('\n\n');
+    return fill(lines.join('\n\n'), c);
   }
 
   function manifestMessages(c) {
@@ -507,7 +613,7 @@
       {
         role: 'user',
         content: [
-          '「' + (c.name || '她') + '」的手机主屏上，除了固定的几个，还装了哪些 App？',
+          '「' + (c.name || '这个人') + '」的手机主屏上，除了固定的几个，还装了哪些 App？',
           '',
           '从下面这些里挑 8 个，最符合这个人的：',
           POOL.map(function (id) { return id + '（' + appMeta(id).name + '）'; }).join('、'),
@@ -549,7 +655,7 @@
       '时间：比如 昨天 22:41 或 12月3日',
       '',
       '要求：',
-      '1. 这是「' + (c.name || '她') + '」的手机，内容要像她本人会留下的痕迹，别写成通用模板。',
+      '1. 这是「' + (c.name || '这个人') + '」的手机，内容要像{P}本人会留下的痕迹，别写成通用模板。',
       '2. 不要出现「用户」「玩家」「角色」这类词，也不要解说这是生成的内容。',
       '3. 不要提到我的名字' + (ME_NAME ? '（' + ME_NAME + '）' : '') + '，除非内容本身就是写给我的。',
       '4. 宁可少写几条，也不要凑数；能看出具体时间和地点的那条，比五条泛泛而谈的有用。'
@@ -562,7 +668,7 @@
     }
     return [
       { role: 'system', content: baseSystem(c) },
-      { role: 'user', content: lines.join('\n') }
+      { role: 'user', content: fill(lines.join('\n'), c) }
     ];
   }
 
@@ -573,7 +679,9 @@
     app: '',
     busy: '',
     menu: false,
-    err: ''
+    err: '',
+    enterAt: 0,       /* 进这个 App 的时间，用来算她「看」了多久 */
+    peekTs: 0         /* 本次生成对应的那条记录 */
   };
   var hostEl = null;
   var bootCid = '';
@@ -609,7 +717,8 @@
       '<button class="dv-person" type="button" data-dvcid="' + esc(c.id) + '">',
       avatarHTML(c, 'dv-pav'),
       '  <span class="dv-pmain">',
-      '    <b>' + esc(c.name || '未命名') + '</b>',
+      '    <span class="dv-prow"><b>' + esc(c.name || '未命名') + '</b>' +
+        '<em class="dv-psex" data-dvsex="' + esc(c.id) + '">' + sexLabel(c) + '</em></span>',
       '    <i>' + esc(sub) + '</i>',
       '  </span>',
       unread ? '<span class="dv-pdot">' + unread + '</span>' : '',
@@ -624,8 +733,8 @@
       '  <div class="dv-scroll">',
       list.length
         ? '    <div class="dv-people">' + list.map(personHTML).join('') + '</div>'
-        : '<div class="dv-empty"><span>先去聊天里有个说话的人</span><i>有了联系人，这里就会出现他们的手机</i></div>',
-      list.length ? '    <p class="dv-note">桌面上的东西是她自己留下的。App 里的内容要点刷新才会出现，翻过一次就一直在。</p>' : '',
+        : '<div class="dv-empty"><span>先去聊天里有个说话的人</span><i>有了联系人，这里就会出现各自的手机</i></div>',
+      list.length ? '    <p class="dv-note">桌面上的东西是 TA 自己留下的。App 里的内容要点刷新才会出现，翻过一次就一直在。</p>' : '',
       '  </div>',
       '</div>'
     ].join('');
@@ -688,8 +797,25 @@
     return (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
   }
 
+  /* 停留时长 → 一句人话 */
+  function durText(sec) {
+    if (!sec || sec < 1) return '';
+    if (sec < 6) return '扫了一眼';
+    if (sec < 60) return '停了 ' + sec + ' 秒';
+    if (sec < 3600) {
+      var m = Math.floor(sec / 60);
+      var s = sec % 60;
+      return '停了 ' + m + ' 分' + (s ? ' ' + s + ' 秒' : '');
+    }
+    return '翻了很久';
+  }
+
   function menuHTML() {
-    var peeks = getPeeks(S.cid).slice(-4).reverse();
+    var c = charById(S.cid);
+    var who = sexLabel(c || { id: S.cid });
+    var pct = getSettings().discover;
+    var peeks = getPeeks(S.cid).slice(-5).reverse();
+    var levels = [{ v: 0, t: '从不' }, { v: 0.3, t: '偶尔' }, { v: 0.6, t: '常常' }, { v: 1, t: '总是' }];
     return [
       '<div class="dv-sheet" data-dvclose>',
       '  <div class="dv-sheet-card">',
@@ -697,11 +823,19 @@
       '<button class="dv-sheet-x" type="button" data-dvclose aria-label="关闭">' + IC.close + '</button></div>',
       '    <button class="dv-srow" type="button" data-dvact="regen-desk">' + IC.refresh + '<span>重新摆一次桌面</span></button>',
       '    <button class="dv-srow" type="button" data-dvact="clear-phone">' + IC.trash + '<span>清空这台手机</span></button>',
-      '    <p class="dv-hint">清空会删掉桌面和所有 App 里翻到过的内容，聊天里她的记忆不受影响。</p>',
+      '    <p class="dv-hint">清空会删掉桌面和所有 App 里翻到过的内容，聊天里' + who + '的记忆不受影响。</p>',
+      '    <p class="dv-sheet-cap">被发现</p>',
+      '    <div class="dv-seg">' + levels.map(function (o) {
+        return '<button class="dv-segbtn' + (Math.abs(pct - o.v) < 0.001 ? ' is-on' : '') +
+          '" type="button" data-dvprob="' + o.v + '">' + o.t + '</button>';
+      }).join('') + '</div>',
+      '    <p class="dv-hint">每次离开一个 App 都会掷一次，翻得越久越容易露。命中的那几次，聊天里' + who + '会知道你看过什么。</p>',
       peeks.length
         ? '    <p class="dv-sheet-cap">最近翻过</p>' +
           peeks.map(function (p) {
-            return '<div class="dv-peek"><span>' + esc(appMeta(p.app).name) + '</span><i>' + peekTime(p.ts) + '</i></div>';
+            return '<div class="dv-peek' + (p.hit === false ? ' is-silent' : '') + '"><span>' +
+              esc(appMeta(p.app).name) + (p.n ? ' · ' + p.n + ' 条' : '') + '</span><i>' +
+              peekTime(p.ts) + (p.hit === false ? ' · 没被发现' : '') + '</i></div>';
           }).join('')
         : '    <p class="dv-sheet-cap">还没翻过</p>',
       '  </div>',
@@ -852,7 +986,7 @@
   function genDesk(cid) {
     var c = charById(cid);
     if (!c || S.busy) return;
-    S.busy = '在看她装了什么…';
+    S.busy = '在看' + sexLabel(c) + '装了什么…';
     paint();
 
     Miya.askAI(manifestMessages(c), { maxTokens: 260 }).then(function (r) {
@@ -863,7 +997,7 @@
       m.upAt = Date.now();
       setManifest(cid, m);
       paint();
-      Miya.toast(ids ? '桌面摆好了' : '按她的性子先这么摆');
+      Miya.toast(ids ? '桌面摆好了' : '按' + sexLabel(c) + '的性子先这么摆');
     }).catch(function () {
       S.busy = '';
       var m = buildManifest(cid, null);
@@ -878,6 +1012,14 @@
     var appId = S.app;
     var c = charById(cid);
     if (!c || S.busy) return;
+
+    /* 同一个页面再刷一次：先把上一条的停留时长结算掉，重新计时 */
+    if (S.peekTs && S.enterAt) {
+      stampPeek(cid, S.peekTs, (Date.now() - S.enterAt) / 1000);
+      S.peekTs = 0;
+      S.enterAt = Date.now();
+    }
+
     var prev = getSnap(cid, appId);
     S.busy = '正在翻「' + appMeta(appId).name + '」…';
     paint();
@@ -903,7 +1045,7 @@
         upAt: now
       });
       markUnread(cid, appId);
-      addPeek(cid, appId);
+      S.peekTs = addPeek(cid, appId, blocks.length);
       paint();
       Miya.toast('翻到了 ' + blocks.length + ' 条');
     }).catch(function () {
@@ -911,6 +1053,15 @@
       paint();
       Miya.toast('翻的时候出错了');
     });
+  }
+
+  /* 离开 App 页：把停留时长补进那条记录 */
+  function leaveApp() {
+    if (S.peekTs && S.enterAt) {
+      stampPeek(S.cid, S.peekTs, (Date.now() - S.enterAt) / 1000);
+    }
+    S.peekTs = 0;
+    S.enterAt = 0;
   }
 
   function clearApp() {
@@ -946,6 +1097,8 @@
     S.app = appId;
     S.page = 'app';
     S.menu = false;
+    S.enterAt = Date.now();
+    S.peekTs = 0;
     clearUnread(S.cid, appId);
     paint();
   }
@@ -963,6 +1116,17 @@
         }
       }
 
+      /* 代词是卡片里的一个小标签，得抢在外面那个 data-dvcid 前面处理 */
+      if ((el = t.closest('[data-dvsex]'))) {
+        cycleSex(el.getAttribute('data-dvsex'));
+        paint();
+        return;
+      }
+      if ((el = t.closest('[data-dvprob]'))) {
+        setDiscover(parseFloat(el.getAttribute('data-dvprob')) || 0);
+        paint();
+        return;
+      }
       if ((el = t.closest('[data-dvcid]'))) {
         openDesk(el.getAttribute('data-dvcid'));
         return;
@@ -972,7 +1136,13 @@
         return;
       }
       if ((el = t.closest('[data-dvback]'))) {
-        if (S.page === 'app') { S.page = 'desk'; S.app = ''; paint(); return; }
+        if (S.page === 'app') {
+          leaveApp();
+          S.page = 'desk';
+          S.app = '';
+          paint();
+          return;
+        }
         S.page = 'home';
         S.menu = false;
         paint();
@@ -1020,7 +1190,8 @@
     }
   });
 
-  /* 给聊天用：她知不知道你翻过她的手机（只看最近一天） */
+  /* 给聊天用：这段是塞进角色的 system 里的，「你」指的是她自己，
+     所以要说「谁翻了你的什么」，不能说她翻了谁。 */
   var PEEK_TTL = 24 * 3600 * 1000;
   function freshPeeks(cid) {
     var now = Date.now();
@@ -1028,15 +1199,30 @@
   }
 
   Miya.CheckPhonePeek = {
-    textFor: function (cid) {
-      var list = freshPeeks(cid);
+    textFor: function (cid, who) {
+      /* 只有离开 App 时掷中过的才算「被发现」；没结算的不算 */
+      var list = freshPeeks(cid).filter(function (p) { return p.hit === true; });
       if (!list.length) return '';
-      return list.slice(-3).reverse().map(function (p) {
-        return '- ' + peekTime(p.ts) + '，你翻了她的「' + appMeta(p.app).name + '」';
+      var me = String(who || '有人').trim() || '有人';
+      /* 同一个 App 翻十次也只算一次，从最近往前挑，最多三个 */
+      var picked = [];
+      var seen = {};
+      for (var i = list.length - 1; i >= 0 && picked.length < 3; i--) {
+        if (seen[list[i].app]) continue;
+        seen[list[i].app] = 1;
+        picked.push(list[i]);
+      }
+      return picked.map(function (p) {
+        var bits = [];
+        if (p.n) bits.push(p.n + ' 条');
+        var d = durText(p.dur);
+        if (d) bits.push(d);
+        return '- ' + peekTime(p.ts) + '，' + me + '翻了你的「' + appMeta(p.app).name + '」' +
+          (bits.length ? '（' + bits.join('，') + '）' : '');
       }).join('\n');
     },
     has: function (cid) {
-      return freshPeeks(cid).length > 0;
+      return freshPeeks(cid).filter(function (p) { return p.hit === true; }).length > 0;
     },
     clear: function (cid) {
       clearPeeks(cid);
