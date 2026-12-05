@@ -78,7 +78,7 @@ body::after{
   z-index:1;
   width:100%;
   max-width:400px;
-  height:min(700px, calc(100vh - 52px));
+  height:min(880px, calc(100vh - 32px));
   display:flex;
   flex-direction:column;
   overflow:hidden;
@@ -204,9 +204,51 @@ body::after{
   backdrop-filter:blur(18px) saturate(120%);
 }
 
+/* ---------- 有壁纸时：卡片和图标实一点，图案别穿上来 ---------- */
+body.has-wall .glass-card{
+  --glass-hi:rgba(255,255,255,.82);
+  --glass-lo:rgba(255,255,255,.56);
+  border-color:rgba(255,255,255,.92);
+  box-shadow:0 18px 30px -22px rgba(38,42,46,.6), inset 0 1px 0 rgba(255,255,255,.96);
+  -webkit-backdrop-filter:blur(22px) saturate(115%);
+  backdrop-filter:blur(22px) saturate(115%);
+}
+body.has-wall .icon{
+  background:linear-gradient(150deg, rgba(255,255,255,.93), rgba(255,255,255,.7));
+  border-color:rgba(255,255,255,.96);
+  -webkit-backdrop-filter:blur(18px) saturate(115%);
+  backdrop-filter:blur(18px) saturate(115%);
+}
+body.has-wall .capsule{
+  background:linear-gradient(118deg, rgba(255,255,255,.9), rgba(255,255,255,.64));
+  border-color:rgba(255,255,255,.94);
+  -webkit-backdrop-filter:blur(20px) saturate(115%);
+  backdrop-filter:blur(20px) saturate(115%);
+}
+body.has-wall #note-card{
+  background:linear-gradient(158deg, rgba(255,255,255,.93), rgba(255,255,255,.74));
+  border-color:rgba(255,255,255,.96);
+}
+body.has-wall .hc-time{color:#1b1e23;}
+body.has-wall .hc-date{color:#4d5257;}
+
+/* 壁纸偏深：时钟和图标名字反过来写 */
+body.wall-dark .hc-time{color:#f6f7f8;}
+body.wall-dark .hc-date{color:rgba(255,255,255,.84);}
+body.wall-dark .hc-line{color:rgba(255,255,255,.6);}
+body.wall-dark .app .label,
+body.wall-dark .dock-item .dock-label{
+  color:#f4f5f6;
+  text-shadow:0 1px 5px rgba(0,0,0,.6), 0 0 2px rgba(0,0,0,.45);
+}
+body.wall-dark .icon{
+  background:linear-gradient(150deg, rgba(255,255,255,.9), rgba(255,255,255,.6));
+}
+
 /* ---------- 通用圆形头像占位 ---------- */
 .avatar{
   flex:none;
+  position:relative;
   display:block;
   width:34px;height:34px;
   border-radius:50%;
@@ -214,6 +256,45 @@ body::after{
   background:radial-gradient(circle at 32% 26%, #ffffff 0%, #e2e5e8 40%, #bcc1c6 76%, #a6abb1 100%);
   box-shadow:inset 0 -2px 6px rgba(118,124,130,.32), 0 2px 6px rgba(60,64,68,.16);
 }
+/* 有自定义图片的圆：裁成圆形，灰度对齐整体调子 */
+.avatar.has-photo{
+  overflow:hidden;
+  background:#e7e9eb;
+}
+.avatar.has-photo img{
+  display:block;
+  width:100%;height:100%;
+  object-fit:cover;
+  filter:grayscale(100%) contrast(1.03);
+}
+.avatar[data-photo]{
+  cursor:pointer;
+  transition:transform .18s var(--ease), box-shadow .18s var(--ease);
+}
+.avatar[data-photo]:active{transform:scale(.93);}
+.avatar[data-photo]:focus-visible{
+  outline:none;
+  box-shadow:0 0 0 2px rgba(255,255,255,.9), 0 0 0 3px rgba(120,126,132,.5);
+}
+.avatar-a[data-photo]::after,
+.avatar-b[data-photo]::after{
+  content:"+";
+  position:absolute;
+  inset:0;
+  display:grid;place-items:center;
+  font-size:13px;
+  font-weight:300;
+  color:rgba(70,75,80,.42);
+  pointer-events:none;
+  opacity:0;
+  transition:opacity .18s var(--ease);
+}
+/* 没设图片时常显一个淡加号，看得出这里能点；有图就收掉 */
+.avatar[data-photo]:not(.has-photo)::after{opacity:.32;}
+.avatar-a[data-photo]:not(.has-photo):hover::after,
+.avatar-b[data-photo]:not(.has-photo):hover::after,
+.avatar-a[data-photo]:not(.has-photo):focus-visible::after,
+.avatar-b[data-photo]:not(.has-photo):focus-visible::after{opacity:.62;}
 .avatar-b,
 .avatar-b2,
 .avatar-b3,
@@ -316,6 +397,54 @@ body.is-opaque .glass-card{background:#f8f9fa;}
  * =======================================================*/
 
 .page-home{padding-top:12px;}
+
+/* ---------------- 顶屏时钟（日期 / 大时间 / 一句手写） ---------------- */
+#home-clock{
+  flex:none;
+  text-align:center;
+  padding:10px 0 64px;
+}
+.hc-date{
+  margin:0;
+  font-size:11px;
+  letter-spacing:2.4px;
+  color:var(--ink-soft);
+  font-variant-numeric:tabular-nums;
+}
+.hc-time{
+  margin:7px 0 0;
+  font-size:76px;
+  font-weight:200;
+  line-height:.9;
+  letter-spacing:-3.6px;
+  color:#202329;
+  font-variant-numeric:tabular-nums;
+}
+.hc-line{
+  margin:10px 0 0;
+  font-size:9px;
+  letter-spacing:4.4px;
+  text-transform:uppercase;
+  color:var(--ink-ghost);
+}
+
+/* 长按进入编辑时的外框 */
+[contenteditable]{
+  outline:none;
+  border-radius:6px;
+  box-shadow:0 0 0 1px rgba(118,124,130,.45);
+  background:rgba(255,255,255,.8);
+  padding:0 3px;
+}
+.hc-line[contenteditable]{letter-spacing:2.6px;}
+
+/* 桌面浏览器里的壳更矮，时钟跟着收一点，别把图标顶出去 */
+@media (min-width:561px){
+  #home-clock{padding:4px 0 20px;}
+  .hc-time{font-size:clamp(40px, 7.2vh, 62px);letter-spacing:-2.8px;}
+  .hc-date{font-size:10px;letter-spacing:2px;}
+  .hc-line{margin-top:7px;letter-spacing:3.6px;}
+}
 
 #desktop-main{
   display:grid;
@@ -595,6 +724,22 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   color:#5e636a;
   white-space:nowrap;
   overflow:hidden;
+}
+/* 第二页：图片可点着换，图注可长按改 */
+.polaroid img[data-photo],
+.avatar-big[data-photo]{
+  cursor:pointer;
+  transition:opacity .2s var(--ease), filter .2s var(--ease);
+}
+.polaroid img[data-photo]:active,
+.avatar-big[data-photo]:active{opacity:.65;}
+.avatar-big[data-photo]{position:relative;}
+.polaroid figcaption[contenteditable]{
+  font-size:8px;
+  letter-spacing:0;
+  background:#fff;
+  box-shadow:0 0 0 1px rgba(120,126,132,.3);
+  overflow:visible;
 }
 .pin{
   position:absolute;
@@ -2105,6 +2250,8 @@ body.is-opaque .glass-card{background:#f8f9fa;}
     text-align:right;
     font-variant-numeric:tabular-nums;
   }
+  /* 只有一条提醒时没有序号，别留一个孤零零的点 */
+  .note-list .idx:empty{display:none;}
   .note-list .txt{font-size:11px;letter-spacing:.3px;color:#25272a;}
 
   /* 图标统一放大：桌面页两栏 / 四列 / Dock 全部同一尺寸（iOS 主屏上才不显小） */
@@ -7050,6 +7197,42 @@ body.has-wall #phone-container{
 }
 .cal-row-sub svg{width:11px;height:11px;flex:none;}
 
+/* 纪念日：淡一点底色，跟普通日程区分开 */
+.cal-row.is-anniv{
+  background:linear-gradient(120deg, rgba(246,244,240,.9), rgba(240,238,234,.6));
+}
+.cal-ai.is-anniv{color:#8d8578;border-color:#e4ded2;}
+
+/* 新建时的类型切换 */
+.cal-kind{
+  display:flex;gap:6px;padding:3px;
+  margin-top:12px;
+  border-radius:12px;
+  background:rgba(120,126,132,.1);
+}
+.cal-kind-btn{
+  flex:1;padding:7px 0;
+  border:0;border-radius:9px;background:transparent;
+  font-size:12px;color:#7d8288;letter-spacing:.4px;
+  cursor:pointer;transition:background .2s ease, color .2s ease, box-shadow .2s ease;
+}
+.cal-kind-btn.is-on{
+  background:#fff;color:#232427;
+  box-shadow:0 2px 8px -2px rgba(38,42,46,.28);
+}
+.cal-srow-inline{
+  margin-top:6px;
+  padding:12px 14px;
+  border-radius:14px;
+  background:rgba(255,255,255,.72);
+  border:1px solid rgba(120,126,132,.14);
+}
+.cal-hint-form{
+  margin:12px 2px 0;
+  padding:0;
+  line-height:1.7;
+}
+
 /* 空态 */
 .cal-empty{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -7549,3 +7732,111 @@ body.has-wall #phone-container{
 }
 .st-segbtn.is-on{background:#1c1c1e;border-color:#1c1c1e;color:#fff;}
 .st-segbtn:active{opacity:.65;}
+/* ================= 应用市场 ================= */
+#app-view-container:has(.mk-app) #app-view-body{
+  padding:0;overflow:hidden;max-width:100%;box-sizing:border-box;
+}
+.app-page.mk-host{height:100%;min-height:0;padding:0;gap:0;box-sizing:border-box;width:100%;}
+
+.mk-app{
+  position:relative;flex:1;display:flex;flex-direction:column;min-height:0;
+  background:#ffffff;color:#1c1c1e;
+}
+.mk-scroll{
+  flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;box-sizing:border-box;
+  padding:20px 0 34px;
+}
+.mk-scroll::-webkit-scrollbar{display:none;}
+
+.mk-lead{margin:0 2px 16px;font-size:12px;line-height:1.85;color:#6e737a;}
+
+/* 从文件安装 */
+.mk-import{
+  display:flex;align-items:center;gap:13px;width:100%;box-sizing:border-box;
+  padding:16px 15px;border-radius:18px;border:1px dashed #cfd3d8;background:#fbfbfc;
+  color:#3d4147;text-align:left;cursor:pointer;font:inherit;
+  transition:background .18s ease,border-color .18s ease;
+}
+.mk-import:active{background:#f3f4f6;border-color:#b9bec5;}
+.mk-import-ico{
+  flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;
+  background:#f0f1f3;color:#4a4f56;
+}
+.mk-import-txt{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.mk-import-txt b{font-size:13px;font-weight:500;letter-spacing:.2px;}
+.mk-import-txt em{font-size:10.5px;font-style:normal;line-height:1.6;color:#8d939a;}
+
+/* 列表行 */
+.mk-app .section-title{margin:22px 4px 9px;}
+.mk-row{
+  display:flex;align-items:center;gap:12px;
+  padding:11px 13px;margin-bottom:9px;box-sizing:border-box;
+}
+.mk-icon{
+  flex:none;display:block;width:44px;height:44px;border-radius:13px;overflow:hidden;background:#f2f3f5;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 2px 6px -3px rgba(60,64,68,.5);
+}
+.mk-icon.is-lg{width:56px;height:56px;border-radius:16px;}
+.mk-icon img{display:block;width:100%;height:100%;object-fit:cover;}
+.mk-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+.mk-row-name{font-size:13px;font-weight:500;letter-spacing:.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mk-row-desc{font-size:10.5px;line-height:1.5;color:#8d939a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+.mk-mini{
+  flex:none;padding:5px 11px;border-radius:999px;border:1px solid #dfe2e6;background:#fff;
+  color:#2f3338;font-size:11px;letter-spacing:.3px;cursor:pointer;font-family:inherit;
+  transition:transform .18s ease,background .18s ease;
+}
+.mk-mini:active{transform:scale(.96);}
+.mk-mini.is-on{border-color:transparent;background:#f0f1f3;color:#a0a5ac;}
+.mk-mini.is-plain{color:#5c6168;}
+
+.mk-empty{
+  padding:26px 18px;text-align:center;font-size:11.5px;line-height:2;color:#8d939a;
+  border-radius:18px;border:1px dashed #e2e5e9;
+}
+.mk-empty span{color:#b0b5bb;font-size:10.5px;}
+
+.mk-foot{margin:26px 4px 0;text-align:center;font-size:10px;letter-spacing:.4px;color:#b3b8be;}
+
+/* 运行：iframe 铺满 */
+.mk-run{position:relative;flex:1;display:flex;min-height:0;background:#fff;}
+.mk-frame{flex:1;width:100%;height:100%;border:0;background:#fff;display:block;}
+/* 跑小程序时不留在外壳的内边距里，左右下都贴边，上面留返回键 */
+#app-view-container:has(.mk-run) #app-view-body{
+  margin:0 -16px -12px;padding:0;overflow:hidden;
+}
+
+/* 安装前确认 */
+.mk-sheet-w{position:absolute;inset:0;z-index:60;display:flex;align-items:flex-end;pointer-events:auto;}
+.mk-mask{position:absolute;inset:0;background:rgba(24,26,30,.34);}
+.mk-sheet{
+  position:relative;width:100%;box-sizing:border-box;padding:10px 20px 24px;
+  border-radius:24px 24px 0 0;background:#fff;color:#1c1c1e;
+  box-shadow:0 -14px 44px -22px rgba(0,0,0,.55);
+  animation:mkUp .26s cubic-bezier(.22,.9,.3,1) both;
+}
+@keyframes mkUp{from{transform:translateY(102%);}to{transform:translateY(0);}}
+.mk-grip{display:block;width:34px;height:3px;border-radius:2px;background:#e6e8ea;margin:0 auto 16px;}
+.mk-sheet-top{display:flex;align-items:center;gap:14px;}
+.mk-sheet-meta{min-width:0;}
+.mk-sheet-meta h3{margin:0;font-size:16px;font-weight:600;letter-spacing:-.2px;}
+.mk-sheet-meta p{margin:5px 0 0;font-size:11px;line-height:1.6;color:#8d939a;}
+.mk-sheet-label{margin:20px 0 8px;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:#a2a7ae;}
+.mk-perms{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
+.mk-perms li{display:flex;align-items:center;gap:9px;font-size:12px;color:#3d4147;}
+.mk-perms i{flex:none;width:5px;height:5px;border-radius:50%;background:#b9bec5;}
+.mk-sheet-note{margin:14px 0 0;font-size:10.5px;line-height:1.85;color:#9aa0a6;}
+.mk-sheet-foot{display:flex;gap:10px;margin-top:22px;}
+.mk-btn{
+  flex:1;padding:13px 0;border-radius:14px;border:1px solid transparent;background:#26282b;
+  color:#fff;font-size:13px;font-family:inherit;letter-spacing:.5px;cursor:pointer;
+  transition:transform .18s ease;
+}
+.mk-btn:active{transform:scale(.985);}
+.mk-btn.is-ghost{background:#f4f5f7;color:#5c6168;border-color:#e8eaed;}
+
+/* 桌面图标用 dataURL 图片时的填充 */
+.app .icon .icon-img,
+.dock-item .icon .icon-img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;}
