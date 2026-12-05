@@ -39,10 +39,30 @@
     { id: 'world_before', name: '世界书 · 设定前' },
     { id: 'core', name: '角色设定' },
     { id: 'rules', name: '聊天规则' },
+    { id: 'status', name: '状态与内心' },
+    { id: 'thinking', name: '思维链' },
     { id: 'world_after', name: '世界书 · 设定后' },
     { id: 'relations', name: '世界关系' },
     { id: 'time', name: '当前时间' }
   ];
+
+  /* 状态栏（native 版）：让模型在正文之外多吐两行，前端解析后剥掉，
+     只留「心情 / 好感 / 在哪」和一句内心，挂在气泡下面。 */
+  const STATUS = [
+    '【状态与内心】',
+    '每条回复写完要发出去的话，另起两行补上你自己的状态：',
+    '[状态] 心情：安静 · 好感：62 · 在：卧室',
+    '[内心] 一到两句真正没发出去的想法，不超过 30 字。',
+    '这两行是给你自己看的，不是发给对方的消息，不要写进正文。'
+  ].join('\n');
+
+  /* 思维链：<思考> 包住的推理过程，前端剥掉后放进可展开的折叠区，
+     不占正文。和 [内心] 的区别是这里有判断过程，[内心] 只是一句真心话。 */
+  const THINKING = [
+    '【思维链】',
+    '写正文之前，先用 <思考> 和 </思考> 包住你这一轮的判断：对方这句话是什么意思、你要不要接、打算怎么接。三句以内，只写判断，不要写对话。',
+    '这段不发给对方，写完照样要写正文。'
+  ].join('\n');
 
   const RULES = [
     '【聊天规则】',
@@ -310,6 +330,8 @@
       world_before: before.map((x) => x.text).join('\n\n'),
       core: core.join('\n\n'),
       rules: RULES,
+      status: (character && character.status === false) ? '' : STATUS,
+      thinking: (character && character.thinking) ? THINKING : '',
       world_after: after.map((x) => x.text).join('\n\n'),
       relations: rel ? '【世界】\n' + rel : '',
       time: timeText()
@@ -351,6 +373,42 @@
     return out.replace(/\n{3,}/g, '\n\n').trim();
   }
 
+  /* 把回包拆成「要发出去的话」+「状态行」+「内心」+「思维链」。
+     三段都从正文里剥掉，剥不干净就当正文留下（宁可多一句，不要吞字）。
+     顺序很重要：先剥 <思考>，再剥 [状态] / [内心]，最后才跑清理规则。 */
+  function parseReply(raw, charName) {
+    let text = String(raw == null ? '' : raw);
+    let status = '';
+    let inner = '';
+    let think = '';
+
+    const mt = text.match(/<思考>([\s\S]*?)<\/思考>/);
+    if (mt) {
+      think = mt[1].trim();
+      text = text.replace(mt[0], '');
+    }
+
+    const ms = text.match(/[\[【]状态[\]】][:：]?\s*([^\n]*)/);
+    if (ms) {
+      status = ms[1].trim();
+      text = text.replace(ms[0], '');
+    }
+
+    /* 内心只吃到行尾：宁可少收一句，也不能把后面的正文吞进来 */
+    const mi = text.match(/[\[【]内心[\]】]\s*([^\n]*)/);
+    if (mi) {
+      inner = mi[1].trim();
+      text = text.replace(mi[0], '');
+    }
+
+    return {
+      text: applyClean(text, charName).replace(/\n{3,}/g, '\n\n').trim(),
+      status: status,
+      inner: inner,
+      think: think
+    };
+  }
+
   Miya.World = {
     loadBooks: loadBooks,
     saveBooks: saveBooks,
@@ -368,6 +426,7 @@
     timeText: timeText,
     askClean: applyClean,
     applyClean: applyClean,
+    parseReply: parseReply,
     buildMessages: buildMessages,
     PIECES: PIECES,
     DEFAULT_WORLD_ID: DEFAULT_WORLD.id
