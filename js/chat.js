@@ -582,7 +582,7 @@
     '<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2l1.2-1.8A1.5 1.5 0 0 1 8.9 4.5h6.2a1.5 1.5 0 0 1 1.2.7L17.5 7h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/>' +
     '<circle cx="12" cy="12.5" r="3.2"/></svg>';
 
-  /* 建档时随机生成伪微信号，表单只读，和 float 的 generateWechatID 一致 */
+  /* 建档时随机生成伪QQ号，表单只读，和 float 的 generateWechatID 一致 */
   function genWechatID() {
     const pre = ['138', '139', '150', '151', '158', '186', '188', '135', '136', '137', '182', '183', '189'];
     let s = pre[Math.floor(Math.random() * pre.length)];
@@ -1521,7 +1521,7 @@
       '  <div class="ci-hero">',
       avatar(c),
       '    <div class="ci-hero-main"><b>' + esc(c.name || '未命名') + '</b>',
-      '      <span>微信号 ' + esc(c.wechatID || '—') + '</span></div>',
+      '      <span>QQ号 ' + esc(c.wechatID || '—') + '</span></div>',
       '  </div>',
 
       '  <p class="ci-title">聊天</p>',
