@@ -956,11 +956,11 @@
   function syncShell() {
     var shell = document.getElementById('app-view-container');
     if (!shell) return;
-    var app = shell.querySelector('.dy-app');
+    /* 日记 / 备忘录 / 剧场 共用一套全屏外壳，谁在里面就都算全屏 */
+    var app = shell.querySelector('.dy-app, .mm-app, .th-app');
     var host = app ? app.parentElement : null;
-    var full = !!host && host.classList.contains('is-full');
-    shell.classList.toggle('is-full', full);
-    shell.classList.toggle('is-diary', !!app);
+    shell.classList.toggle('is-full', !!host);
+    shell.classList.toggle('is-diary', !!shell.querySelector('.dy-app'));
   }
 
   var watched = false;
