@@ -180,12 +180,13 @@
     return (c.messages || []).filter(function (m) { return m.type === 'text' && m.text && !m.retracted; }).length;
   }
 
-  /* 该在今晚补写记忆的人：今天还没写、而且确实聊过几句 */
+  /* 该在今晚补写记忆的人：今天还没写、而且今天确实聊过几句 */
   function pendingChars() {
     var marks = dailyMarks();
     var tk = todayKey();
     return contacts().filter(function (c) {
-      return marks[c.id] !== tk && textCount(c) >= 4;
+      if (marks[c.id] === tk) return false;
+      return threadOf(c, { maxChars: 600 }).count >= 4;
     });
   }
 
@@ -232,7 +233,8 @@
       '<article class="dy-card" data-dy-open="' + esc(e.id) + '" role="button" tabindex="0">',
       '  <div class="dy-ctop">',
       '    <span class="dy-cdate">' + esc(shortDate(e.t)) +
-        (e.auto ? '<em class="dy-auto">记忆</em>' : '') + '</span>',
+        (e.kind === 'theater' ? '<em class="dy-auto is-play">剧场</em>'
+          : (e.auto ? '<em class="dy-auto">记忆</em>' : '')) + '</span>',
       e.fav ? '    <span class="dy-cfav">' + IC.heartFill + '</span>' : '',
       '  </div>',
       '  <h3>' + esc(e.title || '无题') + '</h3>',
@@ -423,11 +425,16 @@
 
   function paint() {
     if (!hostEl) return;
+    /* 列表页和备忘录一样留外壳（返回箭头 + 标题）；阅读/编辑页才铺满 */
+    var full = S.page !== 'list';
+    hostEl.classList.toggle('is-full', full);
+
     var page = S.page === 'read' ? readHTML() : (S.page === 'edit' ? editHTML() : listHTML());
     hostEl.innerHTML = '<div class="dy-app">' + page +
       (S.busy ? '<div class="dy-busy"><span class="dy-spin"></span><p>' + esc(S.busy) + '</p></div>' : '') +
       '<div class="dy-ov' + (S.ov ? ' is-on' : '') + '">' + ovHTML() + '</div>' +
       '</div>';
+    syncShell();
   }
 
   /* ======================= 动作 ======================= */
@@ -585,7 +592,7 @@
     if (!ch) { if (!auto) Miya.toast('找不到这个人'); return Promise.resolve(false); }
 
     var now = new Date();
-    var dlg = dialogueOf(ch);
+    var th = threadOf(ch);
     var mem = memories(charId, 5);
 
     var sys = [
@@ -607,8 +614,12 @@
         return '【' + shortDate(x.t) + '】' + excerptOf(x.body, 110);
       }).join('\n'));
     }
-    if (dlg) parts.push('今天和对方的对话：\n' + dlg);
-    else parts.push('今天没怎么说话，就写写你在做什么、想到什么。');
+    if (th.text) {
+      parts.push('今天和对方的全部对话，共 ' + th.count + ' 条' +
+        (th.omitted ? '（再往前的 ' + th.omitted + ' 条是更早的日子，没放进来）' : '') + '：\n' + th.text);
+    } else {
+      parts.push('今天没怎么说话，就写写你在做什么、想到什么。');
+    }
     parts.push('今天是 ' + ymd(now.getTime()) + ' ' + WD[now.getDay()] + '，现在是 ' + hm(now.getTime()) + '。');
     parts.push('现在写今天这一篇。');
 
@@ -674,15 +685,61 @@
       });
   }
 
-  /* 对话 → 纯文本，给生成用 */
-  function dialogueOf(c) {
-    var msgs = (c.messages || []).filter(function (m) {
+  /* 对话 → 纯文本，给生成用。
+     不按固定条数截，改成从最近一条往前捞，直到跨过一天或字数到顶，
+     这样聊得再多也能把当天整段读进去。 */
+  function toMin(t) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim());
+    if (!m) return null;
+    return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  }
+
+  function threadOf(c, opts) {
+    opts = opts || {};
+    var maxMsgs = opts.maxMsgs || 300;
+    var maxChars = opts.maxChars || 14000;
+
+    var all = (c.messages || []).filter(function (m) {
       return m.type === 'text' && m.text && !m.retracted;
-    }).slice(-40);
-    return msgs.map(function (m) {
-      var who = m.from === 'me' ? '我' : (c.name || 'TA');
-      return who + '：' + String(m.text).replace(/\s+/g, ' ').slice(0, 200);
-    }).join('\n');
+    });
+
+    var picked = [], chars = 0, span = 0, prevMin = null, cut = 0;
+
+    /* 有 ts 的消息按真正的零点切，没有的退回"时间差累计"估 */
+    var midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    var dayStart = midnight.getTime();
+
+    for (var i = all.length - 1; i >= 0; i--) {
+      var m = all[i];
+      if (m.ts && picked.length >= 1 && Number(m.ts) < dayStart) { cut = i + 1; break; }
+
+      var txt = String(m.text).replace(/\s+/g, ' ').slice(0, 300);
+      var min = toMin(m.t);
+
+      if (prevMin !== null && min !== null) {
+        var d = prevMin - min;
+        if (d < 0) d += 1440;                       /* 跨过零点 */
+        if (picked.length >= 6 && span + d > 1440) { cut = i + 1; break; }
+        span += d;
+      }
+      if (chars + txt.length > maxChars && picked.length >= 12) { cut = i + 1; break; }
+      chars += txt.length;
+      picked.push(m);
+      prevMin = min;
+      if (picked.length >= maxMsgs) { cut = i; break; }
+    }
+    picked.reverse();
+
+    return {
+      text: picked.map(function (m) {
+        return (m.from === 'me' ? '我' : (c.name || 'TA')) + '：' +
+          String(m.text).replace(/\s+/g, ' ').slice(0, 300);
+      }).join('\n'),
+      count: picked.length,
+      total: all.length,
+      omitted: Math.max(0, cut)
+    };
   }
 
   /* 某个角色已经写下的记忆（= 他的日记），按时间倒序 */
@@ -873,6 +930,7 @@
       if (cmd) {
         var c = cmd.getAttribute('data-dy');
         if (c === 'new') { openOv('new'); return; }
+        if (c === 'close') { Miya.closeApp(); return; }
         if (c === 'menu') { openOv('menu'); return; }
         if (c === 'rmenu') { openOv('rmenu'); return; }
         if (c === 'back') { S.page = 'list'; S.id = null; paint(); return; }
@@ -898,9 +956,11 @@
   function syncShell() {
     var shell = document.getElementById('app-view-container');
     if (!shell) return;
-    var on = !!shell.querySelector('.dy-app');
-    shell.classList.toggle('is-full', on);
-    shell.classList.toggle('is-diary', on);
+    var app = shell.querySelector('.dy-app');
+    var host = app ? app.parentElement : null;
+    var full = !!host && host.classList.contains('is-full');
+    shell.classList.toggle('is-full', full);
+    shell.classList.toggle('is-diary', !!app);
   }
 
   var watched = false;
@@ -921,7 +981,7 @@
     subtitle: '写下来的那几天',
     render: function (host) {
       hostEl = host;
-      host.classList.add('dy-host', 'is-full');
+      host.classList.add('dy-host');
       S.page = 'list';
       S.id = null;
       S.ov = '';
@@ -957,6 +1017,41 @@
     },
     /* 今天还没写记忆的角色 */
     pending: function () { return pendingChars().map(function (c) { return { id: c.id, name: c.name }; }); },
+
+    /* 别的模块往日记里落一篇（剧场收场时用） */
+    add: function (opt) {
+      opt = opt || {};
+      var now = Date.now();
+      var rec = {
+        id: newId(),
+        t: opt.t || now,
+        u: now,
+        title: String(opt.title || '无题').slice(0, 40),
+        mood: String(opt.mood || ''),
+        weather: String(opt.weather || ''),
+        tags: (opt.tags || []).slice(0, 3),
+        body: String(opt.body || ''),
+        charId: opt.charId || '',
+        charName: opt.charName || '',
+        fav: false,
+        rev: [],
+        kind: opt.kind || ''
+      };
+      return putRec(rec).then(function () {
+        return loadAll();
+      }).then(function () {
+        if (hostEl) paint();
+        return rec.id;
+      });
+    },
+    /* 某个角色最近这一天多的聊天原文，给备忘录之类的地方共用 */
+    thread: function (charId, opts) {
+      var list = contacts();
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].id === charId) return threadOf(list[i], opts);
+      }
+      return { text: '', count: 0, total: 0, omitted: 0 };
+    },
     /* 立刻检查一遍，该补的补上 */
     refreshDaily: function () { ensureDaily(); }
   };
