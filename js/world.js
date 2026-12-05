@@ -326,15 +326,24 @@
       return found || '某人';
     });
 
+    /* 角色级三态 → 全局默认（设置页的开关）：角色没写过就落回全局 */
+    const gs = (window.Miya && Miya.settings) ? Miya.settings : {};
+    const statusOn = (character && character.status !== undefined && character.status !== null)
+      ? character.status !== false
+      : gs.showStatus !== false;
+    const thinkOn = (character && character.thinking !== undefined && character.thinking !== null)
+      ? !!character.thinking
+      : !!gs.showThink;
+
     const block = {
       world_before: before.map((x) => x.text).join('\n\n'),
       core: core.join('\n\n'),
       rules: RULES,
-      status: (character && character.status === false) ? '' : STATUS,
-      thinking: (character && character.thinking) ? THINKING : '',
+      status: statusOn ? STATUS : '',
+      thinking: thinkOn ? THINKING : '',
       world_after: after.map((x) => x.text).join('\n\n'),
       relations: rel ? '【世界】\n' + rel : '',
-      time: timeText()
+      time: (gs.timeAware === false) ? '' : timeText()
     };
 
     const sysParts = [];
