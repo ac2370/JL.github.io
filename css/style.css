@@ -6914,3 +6914,284 @@ body.has-wall #phone-container{
 }
 .mu-ta:focus{border-color:#d6d6db;background:#fff;}
 .mu-ta::placeholder{color:#b8b8be;}
+
+/* ================= 日历 ================= */
+#app-view-container:has(.cal-app) #app-view-body{
+  padding:0;overflow:hidden;max-width:100%;box-sizing:border-box;
+}
+.app-page.cal-host{
+  height:100%;min-height:0;padding:0;gap:0;box-sizing:border-box;width:100%;
+}
+.cal-app{
+  position:relative;flex:1;display:flex;flex-direction:column;min-height:0;
+  background:#ffffff;color:#1c1c1e;
+}
+.cal-scroll{
+  flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+  box-sizing:border-box;padding:18px 16px 96px;
+}
+.cal-scroll::-webkit-scrollbar,.cal-body::-webkit-scrollbar{display:none;}
+
+.cal-hero{margin:0 0 14px;}
+.cal-hero h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.3px;}
+.cal-hero p{margin:6px 0 0;font-size:11.5px;color:#8e8e93;letter-spacing:.2px;}
+
+/* 主人切换 */
+.cal-owners{
+  display:flex;gap:7px;overflow-x:auto;padding:0 0 14px;margin:0 -16px;padding-left:16px;padding-right:16px;
+  scrollbar-width:none;
+}
+.cal-owners::-webkit-scrollbar{display:none;}
+.cal-chip{
+  flex:none;border:1px solid #ececef;background:#fafafb;color:#5e636a;
+  border-radius:999px;padding:6px 13px;font:inherit;font-size:11.5px;
+  letter-spacing:.2px;cursor:pointer;transition:all .16s;
+}
+.cal-chip.is-on{background:#1c1c1e;border-color:#1c1c1e;color:#fff;}
+
+/* 月历卡 */
+.cal-card{
+  border:1px solid #ececef;border-radius:20px;background:#fff;
+  padding:12px 10px 10px;
+}
+.cal-mhead{display:flex;align-items:center;justify-content:space-between;padding:0 2px 10px;}
+.cal-mbtn{
+  width:30px;height:30px;flex:none;border:0;background:transparent;color:#6c7076;
+  display:grid;place-items:center;cursor:pointer;border-radius:9px;
+}
+.cal-mbtn svg{width:15px;height:15px;}
+.cal-mbtn:active{background:#f4f4f6;}
+.cal-mtitle{
+  border:0;background:transparent;font:inherit;font-size:13.5px;font-weight:600;
+  letter-spacing:.2px;color:#1c1c1e;cursor:pointer;padding:4px 8px;border-radius:8px;
+}
+.cal-mtitle:active{background:#f4f4f6;}
+.cal-weekrow{display:grid;grid-template-columns:repeat(7,1fr);padding:0 0 6px;}
+.cal-weekrow span{
+  text-align:center;font-size:9.5px;letter-spacing:.6px;color:#a8adb2;
+}
+.cal-mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;overflow:hidden;}
+.cal-cell{
+  position:relative;height:44px;min-width:0;border:0;background:transparent;
+  display:flex;align-items:center;justify-content:center;
+  border-radius:11px;cursor:pointer;padding:0;font:inherit;
+}
+.cal-cell b{font-size:13px;font-weight:500;color:#2a2b2e;letter-spacing:.2px;line-height:1;}
+.cal-cell.is-out b{color:#d2d4d7;}
+.cal-cell.is-today{background:#1c1c1e;}
+.cal-cell.is-today b{color:#fff;font-weight:600;}
+.cal-dots{position:absolute;left:0;right:0;bottom:9px;height:3px;display:flex;gap:2.5px;align-items:center;justify-content:center;}
+.cal-dots i{width:3px;height:3px;border-radius:50%;background:#b8bcc2;display:block;}
+.cal-cell.is-today .cal-dots i{background:rgba(255,255,255,.75);}
+.cal-cell:active{background:#f4f4f6;}
+.cal-cell.is-today:active{background:#000;}
+
+/* 让 TA 排一周 */
+.cal-ai-btn{
+  margin:14px 0 0;width:100%;display:flex;align-items:flex-start;gap:11px;
+  border:1px solid #ececef;border-radius:18px;background:#fafafb;
+  padding:13px 14px;font:inherit;text-align:left;cursor:pointer;
+}
+.cal-ai-btn:active{background:#f2f2f5;}
+.cal-ai-btn > svg{width:17px;height:17px;flex:none;color:#1c1c1e;margin-top:1px;}
+.cal-ai-btn span{display:block;min-width:0;}
+.cal-ai-btn b{display:block;font-size:12.5px;font-weight:600;color:#1c1c1e;letter-spacing:.1px;}
+.cal-ai-btn i{
+  display:block;margin-top:4px;font-size:10.5px;font-style:normal;
+  line-height:1.6;color:#8e8e93;
+}
+
+/* 接下来七天 */
+.cal-sec{
+  display:flex;align-items:center;justify-content:space-between;
+  margin:22px 2px 10px;
+}
+.cal-sec > span{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#a8adb2;}
+.cal-sec-add{
+  display:flex;align-items:center;gap:4px;border:0;background:transparent;
+  font:inherit;font-size:11.5px;color:#5e636a;cursor:pointer;padding:2px 0;
+}
+.cal-sec-add svg{width:13px;height:13px;}
+.cal-week{display:flex;flex-direction:column;gap:16px;}
+.cal-dayblock{display:flex;flex-direction:column;gap:7px;}
+.cal-dayhead{display:flex;align-items:baseline;gap:8px;padding:0 2px;}
+.cal-dayhead b{font-size:12px;font-weight:600;color:#2a2b2e;}
+.cal-dayhead span{font-size:10.5px;color:#a8adb2;}
+.cal-dayempty{
+  font-size:11.5px;color:#c2c5c9;padding:2px 2px 0;letter-spacing:.2px;
+}
+
+/* 一条日程 */
+.cal-row{
+  display:flex;align-items:flex-start;gap:12px;width:100%;box-sizing:border-box;
+  border:1px solid #ececef;border-radius:15px;background:#fff;
+  padding:11px 13px;font:inherit;text-align:left;cursor:pointer;
+}
+.cal-row:active{background:#f7f7f9;}
+.cal-row-time{
+  flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px;
+  padding-top:1px;min-width:38px;
+}
+.cal-row-time b{font-size:12px;font-weight:600;color:#1c1c1e;letter-spacing:.1px;}
+.cal-row-time i{font-size:9.5px;font-style:normal;color:#b0b4b9;}
+.cal-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+.cal-row-title{
+  font-size:12.5px;color:#26272a;line-height:1.45;letter-spacing:.1px;
+  word-break:break-word;
+}
+.cal-ai{
+  display:inline-block;margin-left:6px;font-style:normal;font-size:9px;
+  border:1px solid #e6e6e9;border-radius:5px;padding:0 4px;
+  color:#a0a4a9;vertical-align:1px;
+}
+.cal-row-sub{
+  display:flex;align-items:center;gap:4px;font-size:10.5px;color:#9aa0a6;
+}
+.cal-row-sub svg{width:11px;height:11px;flex:none;}
+
+/* 空态 */
+.cal-empty{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:7px;padding:56px 0;text-align:center;
+}
+.cal-empty span{font-size:13px;color:#b6babf;letter-spacing:.3px;}
+.cal-empty i{font-size:11px;font-style:normal;color:#d0d3d6;}
+
+/* 浮动加号 */
+.cal-fab{
+  position:absolute;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:6;
+  width:52px;height:52px;border-radius:50%;border:0;
+  background:#1c1c1e;color:#fff;display:grid;place-items:center;cursor:pointer;
+  box-shadow:0 8px 22px rgba(20,20,24,.22);
+}
+.cal-fab svg{width:21px;height:21px;}
+.cal-fab:active{transform:scale(.94);}
+
+/* 子页顶栏 */
+.cal-nav{
+  flex:none;display:flex;align-items:center;gap:10px;
+  padding:calc(10px + env(safe-area-inset-top)) 12px 10px;box-sizing:border-box;
+}
+.cal-nav-btn{
+  width:34px;height:34px;flex:none;border:0;border-radius:50%;
+  background:#f4f4f6;color:#1c1c1e;display:grid;place-items:center;cursor:pointer;
+}
+.cal-nav-btn svg{width:17px;height:17px;}
+.cal-nav-btn:active{background:#e9e9ed;}
+.cal-nav-btn.is-end{margin-left:auto;}
+.cal-nav-btn.is-text{
+  width:auto;height:32px;padding:0 14px;border-radius:16px;margin-left:auto;
+  background:#1c1c1e;color:#fff;font:inherit;font-size:12px;letter-spacing:.4px;
+}
+.cal-nav-btn.is-text:active{background:#000;}
+.cal-nav-mid{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0;}
+.cal-nav-mid b{font-size:14px;font-weight:600;letter-spacing:.2px;color:#1c1c1e;}
+.cal-nav-mid span{font-size:10.5px;color:#a0a4a9;letter-spacing:.2px;}
+.cal-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;box-sizing:border-box;padding:6px 16px 28px;}
+.cal-tl{display:flex;flex-direction:column;gap:9px;}
+
+/* 表单 */
+.cal-form{display:flex;flex-direction:column;gap:16px;padding-top:10px;}
+.cal-field{display:flex;flex-direction:column;gap:7px;}
+.cal-field > span{font-size:10.5px;letter-spacing:.8px;color:#a0a4a9;}
+.cal-field input{
+  width:100%;box-sizing:border-box;border:1px solid #ececef;border-radius:13px;
+  background:#fafafb;padding:12px 13px;font:inherit;font-size:13px;color:#1c1c1e;
+  outline:none;-webkit-appearance:none;appearance:none;
+}
+.cal-field input:focus{border-color:#d6d6db;background:#fff;}
+.cal-field input::placeholder{color:#b8b8be;}
+.cal-field input[type="date"],.cal-field input[type="time"]{min-height:44px;}
+.cal-tworow{display:flex;gap:12px;}
+.cal-tworow .cal-field{flex:1;min-width:0;}
+.cal-trash{
+  margin-top:26px;width:100%;display:flex;align-items:center;justify-content:center;gap:7px;
+  border:1px solid #ececef;border-radius:14px;background:#fff;
+  padding:13px 0;font:inherit;font-size:12.5px;color:#8e8e93;cursor:pointer;
+}
+.cal-trash svg{width:15px;height:15px;}
+.cal-trash:active{background:#f7f7f9;}
+
+/* 设置浮层 */
+.cal-sheet{
+  position:absolute;inset:0;z-index:20;
+  background:rgba(28,28,30,.34);display:flex;align-items:flex-end;
+}
+.cal-sheet-card{
+  width:100%;box-sizing:border-box;background:#fff;
+  border-radius:24px 24px 0 0;padding:16px 18px calc(24px + env(safe-area-inset-bottom));
+  max-height:82%;overflow-y:auto;
+}
+.cal-sheet-top{display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;}
+.cal-sheet-top b{font-size:14px;font-weight:600;color:#1c1c1e;}
+.cal-sheet-x{
+  width:30px;height:30px;border:0;border-radius:50%;background:#f4f4f6;
+  color:#5e636a;display:grid;place-items:center;cursor:pointer;
+}
+.cal-sheet-x svg{width:14px;height:14px;}
+.cal-srow{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:14px 0;border-top:1px solid #f2f2f4;
+  font-size:12.5px;color:#2a2b2e;position:relative;
+}
+.cal-value{font-size:12px;color:#a0a4a9;}
+.cal-srow input[type="checkbox"]{
+  position:absolute;right:0;width:46px;height:28px;margin:0;
+  opacity:0;cursor:pointer;z-index:2;
+}
+.cal-sw{
+  width:46px;height:28px;flex:none;border-radius:14px;background:#e6e6ea;
+  position:relative;transition:background .18s;
+}
+.cal-sw::after{
+  content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;
+  border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.16);
+  transition:transform .18s;
+}
+.cal-srow input[type="checkbox"]:checked + .cal-sw{background:#1c1c1e;}
+.cal-srow input[type="checkbox"]:checked + .cal-sw::after{transform:translateX(18px);}
+.cal-hint{
+  margin:2px 0 12px;font-size:10.5px;line-height:1.75;color:#a8adb2;letter-spacing:.1px;
+}
+.cal-sheet-btn{
+  width:100%;display:flex;align-items:center;justify-content:center;gap:8px;
+  border:1px solid #ececef;border-radius:14px;background:#fafafb;
+  padding:13px 0;font:inherit;font-size:12.5px;color:#1c1c1e;cursor:pointer;margin-top:6px;
+}
+.cal-sheet-btn svg{width:15px;height:15px;}
+.cal-sheet-btn:active{background:#f2f2f5;}
+
+/* 忙等 */
+.cal-busy{
+  position:absolute;inset:0;z-index:30;background:rgba(255,255,255,.82);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+}
+.cal-busy p{margin:0;font-size:12px;color:#6c7076;letter-spacing:.4px;}
+.cal-spin{
+  width:22px;height:22px;border-radius:50%;
+  border:1.6px solid #e6e6ea;border-top-color:#1c1c1e;
+  animation:clspin .8s linear infinite;
+}
+@keyframes clspin{to{transform:rotate(360deg);}}
+
+/* 外壳右上角那颗按钮 */
+.cal-top-btn{
+  width:30px;height:30px;border:0;border-radius:50%;background:rgba(255,255,255,.72);
+  color:#5e636a;display:grid;place-items:center;cursor:pointer;
+  border:1px solid rgba(0,0,0,.05);
+}
+.cal-top-btn svg{width:15px;height:15px;}
+.cal-top-btn:active{background:#f2f2f5;}
+.cal-addmore{
+  margin-top:12px;width:100%;box-sizing:border-box;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  border:1px dashed #dfdfe3;border-radius:15px;background:#fcfcfd;
+  padding:13px 0;font:inherit;font-size:12.5px;color:#8e8e93;letter-spacing:.2px;cursor:pointer;
+}
+.cal-addmore svg{width:14px;height:14px;}
+.cal-addmore:active{background:#f4f4f6;}
+.cal-gap{display:flex;align-items:center;gap:9px;padding:1px 0 1px 14px;}
+.cal-gap i{flex:none;width:34px;height:1px;background:#e9e9ed;}
+.cal-gap span{font-size:10px;color:#c4c7cb;letter-spacing:.2px;}
