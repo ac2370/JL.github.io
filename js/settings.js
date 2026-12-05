@@ -26,7 +26,9 @@
     general: { title: '通用', sub: '时钟与桌面' },
     chat: { title: '聊天', sub: '显示与上下文' },
     look: { title: '外观', sub: '桌面壁纸' },
-    api: { title: '接口', sub: '模型与网络' },
+    chatApi: { title: '对话模型', sub: '地址 · 密钥 · 模型' },
+    imageApi: { title: '生图模型', sub: '画幅 · 提示词 · Seed' },
+    voiceApi: { title: '语音模型', sub: '地址 · 音色 · 试听' },
     data: { title: '数据', sub: '导出与清理' },
     about: { title: '关于', sub: 'MIYA' }
   };
@@ -126,8 +128,14 @@
   /* ---------------- 主菜单 ---------------- */
   function mainHTML() {
     const s = Miya.settings;
-    const pre = (window.Miya && Miya.World) ? Miya.World.loadPreset() : { temperature: 0.9, maxTokens: 400 };
     const sz = sizeOf();
+
+    const chatCfg = Miya.api.get('chat');
+    const imgCfg = Miya.api.get('image');
+    const voiceCfg = Miya.api.get('voice');
+    const chatVal = chatCfg.model || (Miya.api.ready('chat') ? '已连接' : '服务端');
+    const imgVal = imgCfg.model || (Miya.api.ready('image') ? '已连接' : '未配置');
+    const voiceVal = voiceCfg.model || (Miya.api.ready('voice') ? '已连接' : '未配置');
 
     return [
       '<p class="st-group">设备</p>',
@@ -139,9 +147,15 @@
       item('look', 'photos', '外观', '桌面壁纸', s.wall ? '已设置' : '默认'),
       '</div>',
 
-      '<p class="st-group">服务</p>',
+      '<p class="st-group">接口</p>',
       '<div class="st-menu">',
-      item('api', 'bridge', '模型接口', '后端自检 · 温度 · 回复长度', '温度 ' + pre.temperature),
+      item('chatApi', 'bridge', '对话模型', '地址 · 密钥 · 拉取模型', chatVal),
+      item('imageApi', 'beautify', '生图模型', '画幅 · 提示词 · Seed', imgVal),
+      item('voiceApi', 'music', '语音模型', '地址 · 音色 · 试听', voiceVal),
+      '</div>',
+
+      '<p class="st-group">本机</p>',
+      '<div class="st-menu">',
       item('data', 'memo', '数据', '导出 · 导入 · 清理', fmtBytes(sz.bytes)),
       item('about', 'star', '关于', '版本与说明', 'v' + Miya.version),
       '</div>',
@@ -164,7 +178,14 @@
       row('showNotices', '显示消息胶囊', '桌面中部的两条通知', s.showNotices !== false),
       row('opaque', '降低透明度', '关掉毛玻璃，减少渲染开销', !!s.opaque),
       '</div>',
-      '<p class="st-note">低配设备关掉毛玻璃会顺一些，壁纸也会更清楚。</p>'
+      '<p class="st-note">低配设备关掉毛玻璃会顺一些，壁纸也会更清楚。</p>',
+
+      '<p class="st-group">天气</p>',
+      '<div class="st-card">',
+      fieldHTML('weatherKey'),
+      fieldHTML('city'),
+      '</div>',
+      '<p class="st-note">留空时天气组件显示内置示例，不影响其他功能。</p>'
     ].join('');
   }
 
@@ -213,21 +234,122 @@
     ].join('');
   }
 
-  function apiHTML() {
-    const pre = (window.Miya && Miya.World) ? Miya.World.loadPreset() : { temperature: 0.9, maxTokens: 400 };
+  /* ---------------- 三套接口 ---------------- */
+  const API_META = {
+    chat: {
+      basePh: 'https://api.openai.com/v1',
+      modelPh: 'gpt-4o-mini',
+      baseTip: 'OpenAI 兼容地址，填到 /v1 就行，不用带 /chat/completions'
+    },
+    image: {
+      basePh: 'https://api.openai.com/v1',
+      modelPh: 'dall-e-3',
+      baseTip: 'OpenAI 兼容地址，填到 /v1 就行，不用带 /images/generations'
+    },
+    voice: {
+      basePh: 'https://api.openai.com/v1',
+      modelPh: 'tts-1',
+      baseTip: 'OpenAI 兼容地址，填到 /v1 就行，不用带 /audio/speech'
+    }
+  };
+
+  const crumb = () =>
+    '<button class="st-crumb" type="button" data-back>' + SVG('back') + '<span>设置</span></button>';
+
+  /* 常用服务商的默认地址：点一下就把 baseUrl 填好，省得记 */
+  const PROVIDERS = [
+    ['OpenAI', 'https://api.openai.com/v1'],
+    ['DeepSeek', 'https://api.deepseek.com/v1'],
+    ['Moonshot', 'https://api.moonshot.cn/v1'],
+    ['智谱', 'https://open.bigmodel.cn/api/paas/v4'],
+    ['硅基流动', 'https://api.siliconflow.cn/v1'],
+    ['OpenRouter', 'https://openrouter.ai/api/v1'],
+    ['Groq', 'https://api.groq.com/openai/v1'],
+    ['自定义', '']
+  ];
+
+  function pillRowHTML(kind) {
+    const cur = String(Miya.api.get(kind).baseUrl || '').replace(/\/+$/, '');
+    const hit = PROVIDERS.filter((p) => p[1] && p[1] === cur)[0];
+    const onName = hit ? hit[0] : '';
+
     return [
-      '<button class="st-crumb" type="button" data-back>' + SVG('back') + '<span>设置</span></button>',
-      '<p class="st-group">后端</p>',
+      '<div class="st-pills" data-pills="' + kind + '">',
+      PROVIDERS.filter((p, i, a) => a.findIndex((x) => x[0] === p[0]) === i).map((p) =>
+        '<button class="st-pill' + (p[0] === onName ? ' on' : '') + '" type="button"' +
+        ' data-prov="' + kind + '" data-url="' + esc(p[1]) + '">' + esc(p[0]) + '</button>'
+      ).join(''),
+      '</div>'
+    ].join('');
+  }
+
+  function apiFieldsHTML(kind, modelTip) {
+    const c = Miya.api.get(kind);
+    const meta = API_META[kind];
+    const on = Miya.api.ready(kind);
+
+    return [
       '<div class="st-card">',
+
       '  <div class="setting-row">',
       '    <div class="setting-text">',
-      '      <span class="setting-name">AI 对话后端</span>',
-      '      <span class="setting-desc">/.netlify/functions/chat</span>',
+      '      <span class="setting-name">当前生效</span>',
+      '      <span class="setting-desc">' +
+        (on ? '用本机填的这套，覆盖服务端环境变量' : '没填就退回 Netlify 环境变量那套') +
+        '</span>',
       '    </div>',
-      '    <button class="status-pill" type="button" data-test>未检测</button>',
+      '    <span class="status-pill' + (on ? ' on' : '') + '" data-pill-api="' + kind + '">' +
+        (on ? '本机' : '服务端') + '</span>',
       '  </div>',
+
+      '  <div class="setting-field">',
+      '    <span class="setting-field-head"><span class="setting-name">常用地址</span></span>',
+      pillRowHTML(kind),
+      '    <span class="setting-desc">点一下就填好地址，填完还能自己改</span>',
+      '  </div>',
+
+      '  <div class="setting-field">',
+      '    <span class="setting-field-head"><span class="setting-name">API 地址</span></span>',
+      '    <input class="setting-input" type="text" data-field="' + kind + '.baseUrl"',
+      '      value="' + esc(c.baseUrl || '') + '" placeholder="' + esc(meta.basePh) + '"',
+      '      autocomplete="off" autocapitalize="off" spellcheck="false">',
+      '    <span class="setting-desc">' + esc(meta.baseTip) + '</span>',
+      '  </div>',
+
+      '  <div class="setting-field">',
+      '    <span class="setting-field-head">',
+      '      <span class="setting-name">API 密钥</span>',
+      '      <button class="st-mini" type="button" data-eye="' + kind + '">显示</button>',
+      '    </span>',
+      '    <input class="setting-input" type="password" data-field="' + kind + '.apiKey"',
+      '      value="' + esc(c.apiKey || '') + '" placeholder="sk-..."',
+      '      autocomplete="off" autocapitalize="off" spellcheck="false">',
+      '    <span class="setting-desc">只存在这台设备的 localStorage，不会进代码仓库</span>',
+      '  </div>',
+
+      '  <div class="setting-field">',
+      '    <span class="setting-field-head">',
+      '      <span class="setting-name">模型</span>',
+      '      <button class="st-mini" type="button" data-pull="' + kind + '">拉取模型</button>',
+      '    </span>',
+      '    <input class="setting-input" type="text" data-field="' + kind + '.model"',
+      '      value="' + esc(c.model || '') + '" placeholder="' + esc(meta.modelPh) + '"',
+      '      autocomplete="off" autocapitalize="off" spellcheck="false">',
+      '    <span class="setting-desc">' + esc(modelTip) + '</span>',
+      '  </div>',
+
       '</div>',
-      '<p class="st-note">模型名与密钥在 Netlify 后台的环境变量里（AI_BASE_URL / AI_API_KEY / AI_MODEL），前端碰不到。</p>',
+      '<div class="st-models" data-models="' + kind + '"></div>'
+    ].join('');
+  }
+
+  function chatApiHTML() {
+    const pre = (window.Miya && Miya.World) ? Miya.World.loadPreset() : { temperature: 0.9, maxTokens: 400 };
+    return [
+      crumb(),
+      '<p class="st-group">接口</p>',
+      apiFieldsHTML('chat', '拉取后点一个填进来，也可以直接手输'),
+      '<p class="st-note">聊天请求经 Netlify Function 转发，密钥只随这一次请求走，不写进仓库。</p>',
 
       '<p class="st-group">采样</p>',
       '<div class="st-card">',
@@ -238,12 +360,101 @@
       '</div>',
       '<p class="st-note">这两项和「世界书 → 排版」里的是同一份数据，改一处两处同步。</p>',
 
-      '<p class="st-group">天气</p>',
-      '<div class="st-card">',
-      fieldHTML('weatherKey'),
-      fieldHTML('city'),
+      '<div class="st-actions">',
+      '<button class="st-btn" type="button" data-testchat>测试连接</button>',
       '</div>',
-      '<p class="st-note">留空时天气组件显示内置示例，不影响其他功能。</p>'
+      '<div class="st-result" data-result="chat"></div>'
+    ].join('');
+  }
+
+  const SIZES = [
+    ['1:1', '1024x1024'],
+    ['3:4', '1024x1536'],
+    ['4:3', '1536x1024'],
+    ['9:16', '768x1365'],
+    ['16:9', '1365x768']
+  ];
+
+  function imageApiHTML() {
+    const c = Miya.api.get('image');
+    const size = c.size || '1024x1024';
+
+    return [
+      crumb(),
+      '<p class="st-group">接口</p>',
+      apiFieldsHTML('image', '生图模型，OpenAI 兼容的 /images/generations'),
+
+      '<p class="st-group">画幅</p>',
+      '<div class="st-chips" data-chips="image">',
+      SIZES.map((s) =>
+        '<button class="st-chip' + (s[1] === size ? ' on' : '') + '" type="button" data-size="' + s[1] + '">' +
+        '<b>' + s[0] + '</b><span>' + s[1] + '</span></button>'
+      ).join(''),
+      '</div>',
+
+      '<p class="st-group">提示词</p>',
+      '<div class="st-card">',
+      '  <div class="setting-field">',
+      '    <span class="setting-field-head"><span class="setting-name">正向提示词</span></span>',
+      '    <textarea class="setting-input st-area" rows="3" data-field="image.prompt"',
+      '      placeholder="留空则用聊天里的出图指令">' + esc(c.prompt || '') + '</textarea>',
+      '    <span class="setting-desc">谁、在哪、什么光线、什么镜头，写具体一点</span>',
+      '  </div>',
+      '  <div class="setting-field">',
+      '    <span class="setting-field-head"><span class="setting-name">反向提示词</span></span>',
+      '    <textarea class="setting-input st-area" rows="2" data-field="image.negative"',
+      '      placeholder="不想要的东西，逗号分隔">' + esc(c.negative || '') + '</textarea>',
+      '    <span class="setting-desc">按 negative_prompt 字段发；不支持的服务商会忽略</span>',
+      '  </div>',
+      '  <div class="setting-field">',
+      '    <span class="setting-field-head">',
+      '      <span class="setting-name">Seed</span>',
+      '      <button class="st-mini" type="button" data-seedclear>随机</button>',
+      '    </span>',
+      '    <input class="setting-input" type="number" data-field="image.seed"',
+      '      value="' + esc(c.seed == null ? '' : String(c.seed)) + '" placeholder="留空或 0 表示每次随机">',
+      '    <span class="setting-desc">同样的 seed + 同样的提示词，出图更稳定</span>',
+      '  </div>',
+      '</div>',
+
+      '<div class="st-actions">',
+      '<button class="st-btn" type="button" data-testimg>测试生图</button>',
+      '</div>',
+      '<div class="st-result" data-result="image"></div>',
+      '<p class="st-note">生图由浏览器直接请求你填的地址，不走 Netlify Function，所以没有 10 秒超时。如果提示跨域失败，说明服务商不允许浏览器直连。</p>'
+    ].join('');
+  }
+
+  function voiceApiHTML() {
+    const c = Miya.api.get('voice');
+    return [
+      crumb(),
+      '<p class="st-group">接口</p>',
+      apiFieldsHTML('voice', '语音合成模型，OpenAI 兼容的 /audio/speech'),
+
+      '<p class="st-group">朗读</p>',
+      '<div class="st-card">',
+      '  <div class="setting-field">',
+      '    <span class="setting-field-head"><span class="setting-name">音色</span></span>',
+      '    <input class="setting-input" type="text" data-field="voice.voice"',
+      '      value="' + esc(c.voice || '') + '" placeholder="alloy / nova / shimmer…"',
+      '      autocomplete="off" spellcheck="false">',
+      '    <span class="setting-desc">各家音色名不一样，填服务商文档里那个</span>',
+      '  </div>',
+      '  <div class="setting-field">',
+      '    <span class="setting-field-head"><span class="setting-name">试听文本</span></span>',
+      '    <input class="setting-input" type="text" data-field="voice.sample"',
+      '      value="' + esc(c.sample || '') + '" placeholder="今天下了点雨，你带伞了吗"',
+      '      autocomplete="off" spellcheck="false">',
+      '    <span class="setting-desc">点下面的试听，直接用这套配置合成一段</span>',
+      '  </div>',
+      '</div>',
+
+      '<div class="st-actions">',
+      '<button class="st-btn" type="button" data-testtts>试听</button>',
+      '</div>',
+      '<div class="st-result" data-result="voice"></div>',
+      '<p class="st-note">同样是浏览器直连服务商，音频不会经过本站服务器。</p>'
     ].join('');
   }
 
@@ -290,7 +501,7 @@
       '  <p class="st-about-t">Miya 小手机</p>',
       '  <p class="st-about-v">VERSION ' + esc(Miya.version) + '</p>',
       '  <p class="st-about-p">纯前端单页应用。联系人、聊天、世界书、预设全部存在浏览器的 localStorage 里，不上传服务器。</p>',
-      '  <p class="st-about-p">聊天走后端 Netlify Function 转发到 OpenAI 兼容接口，密钥只存在服务端环境变量里，前端拿不到。</p>',
+      '  <p class="st-about-p">聊天默认走 Netlify Function 转发到 OpenAI 兼容接口，密钥放在服务端环境变量里。想换成自己的接口，去「设置 → 对话模型」填一套，会覆盖服务端那套。</p>',
       '  <p class="st-about-p">新增应用：写一个 js/xxx.js，调用 Miya.register()，再到 config.js 的数组里加上它的 id。</p>',
       '</div>',
       '<p class="st-group">运行环境</p>',
@@ -325,7 +536,9 @@
     general: generalHTML,
     chat: chatHTML,
     look: lookHTML,
-    api: apiHTML,
+    chatApi: chatApiHTML,
+    imageApi: imageApiHTML,
+    voiceApi: voiceApiHTML,
     data: dataHTML,
     about: aboutHTML
   };
@@ -464,6 +677,215 @@
     return true;
   }
 
+  /* ---------------- 接口动作 ---------------- */
+  const FN = '/.netlify/functions/chat';
+
+  function errText(d, fallback) {
+    if (!d) return fallback || '接口没有返回内容';
+    const map = {
+      not_configured: '地址或密钥还是空的',
+      upstream_unreachable: '连不上这个地址，检查一下有没有写错',
+      timeout: '请求超时了',
+      bad_json: '返回的不是 JSON'
+    };
+    if (d.error === 'upstream_error') {
+      return '服务商拒绝了：' + String(d.message || '').slice(0, 160);
+    }
+    return map[d.error] || String(d.message || d.error || fallback || '未知错误');
+  }
+
+  /* GET {base}/models，走 Function 转发（顺带绕开浏览器的跨域限制） */
+  function pullModels(kind, btn) {
+    const c = Miya.api.get(kind);
+    const box = S.host ? S.host.querySelector('[data-models="' + kind + '"]') : null;
+    if (!box) return;
+
+    if (!String(c.baseUrl || '').trim() || !String(c.apiKey || '').trim()) {
+      Miya.toast('先填 API 地址和密钥');
+      return;
+    }
+
+    const old = btn.textContent;
+    btn.textContent = '拉取中';
+    btn.disabled = true;
+    box.innerHTML = '<div class="st-models-tip">正在请求 /models…</div>';
+
+    fetch(FN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'models', api: c })
+    })
+      .then((r) => r.json().catch(() => null))
+      .then((d) => {
+        btn.textContent = old;
+        btn.disabled = false;
+
+        if (!d || d.error) {
+          box.innerHTML = '<div class="st-models-tip is-err">' + esc(errText(d, '拉取失败')) + '</div>';
+          return;
+        }
+
+        const list = Array.isArray(d.models) ? d.models : [];
+        if (!list.length) {
+          box.innerHTML = '<div class="st-models-tip is-err">接口没返回任何模型</div>';
+          return;
+        }
+
+        box.innerHTML = list.map((id) =>
+          '<button class="st-model' + (id === c.model ? ' on' : '') + '" type="button"' +
+          ' data-pick-model data-kind="' + kind + '" data-id="' + esc(id) + '">' + esc(id) + '</button>'
+        ).join('');
+      })
+      .catch(() => {
+        btn.textContent = old;
+        btn.disabled = false;
+        box.innerHTML = '<div class="st-models-tip is-err">请求失败，检查地址和网络</div>';
+      });
+  }
+
+  /* 对话接口连通性 */
+  function runPing(host) {
+    const c = Miya.api.get('chat');
+    const out = host.querySelector('[data-result="chat"]');
+    if (!out) return;
+
+    out.innerHTML = '<div class="st-res is-wait">正在连接…</div>';
+
+    fetch(FN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'ping', api: c })
+    })
+      .then((r) => r.json().catch(() => null))
+      .then((d) => {
+        if (!d || d.error) {
+          out.innerHTML = '<div class="st-res is-err">' + esc(errText(d, '连接失败')) + '</div>';
+          return;
+        }
+        out.innerHTML = '<div class="st-res is-ok">连通 · 接口返回 ' +
+          (d.count || 0) + ' 个模型 · 用的是' + (d.mode === 'custom' ? '本机这套' : '服务端环境变量') + '</div>';
+      })
+      .catch(() => {
+        out.innerHTML = '<div class="st-res is-err">连不上本站的 Function，检查网络或部署</div>';
+      });
+  }
+
+  function upstreamErr(status, d) {
+    if (status === 401) return '密钥无效或没有权限';
+    if (status === 403) return '这个密钥没有调用该模型的权限';
+    if (status === 404) return '地址不对，找不到对应接口';
+    if (status === 429) return '触发限流或额度用完了';
+    const m = d && d.error ? (d.error.message || JSON.stringify(d.error)) : '';
+    return '服务商返回 ' + status + (m ? '：' + String(m).slice(0, 160) : '');
+  }
+
+  const CORS_TIP = '浏览器把请求拦下了。这多半是服务商没开跨域（CORS），换个支持浏览器直连的地址试试。';
+
+  /* 生图：浏览器直连 /images/generations，绕开 Function 的 10 秒超时 */
+  function runImage(host) {
+    const c = Miya.api.get('image');
+    const out = host.querySelector('[data-result="image"]');
+    if (!out) return;
+
+    if (!String(c.baseUrl || '').trim() || !String(c.apiKey || '').trim()) {
+      Miya.toast('先填 API 地址和密钥');
+      return;
+    }
+
+    const base = String(c.baseUrl).replace(/\/+$/, '');
+    const url = /\/images\/generations$/.test(base) ? base : base + '/images/generations';
+
+    const prompt = String(c.prompt || '').trim() ||
+      '一间傍晚的房间，窗帘半开，桌上放着一杯没喝完的水，暖光';
+
+    const payload = {
+      prompt: prompt,
+      n: 1,
+      size: c.size || '1024x1024'
+    };
+    if (c.model) payload.model = String(c.model).trim();
+    const seed = Number(c.seed);
+    if (isFinite(seed) && seed > 0) payload.seed = seed;
+    if (String(c.negative || '').trim()) payload.negative_prompt = String(c.negative).trim();
+
+    out.innerHTML = '<div class="st-res is-wait">正在生成，可能要十几秒…</div>';
+
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + c.apiKey
+      },
+      body: JSON.stringify(payload)
+    })
+      .then(async (r) => {
+        const d = await r.json().catch(() => null);
+        if (!r.ok) throw new Error(upstreamErr(r.status, d));
+
+        const item = d && d.data && d.data[0];
+        if (!item) throw new Error('返回里没有图片数据');
+        const src = item.url || (item.b64_json ? 'data:image/png;base64,' + item.b64_json : '');
+        if (!src) throw new Error('返回里没有图片地址');
+
+        out.innerHTML = '<img class="st-res-img" src="' + src + '" alt="生图结果">';
+      })
+      .catch((err) => {
+        const msg = String((err && err.message) || err);
+        out.innerHTML = '<div class="st-res is-err">' +
+          esc(/failed to fetch|networkerror|load failed/i.test(msg) ? CORS_TIP : msg) + '</div>';
+      });
+  }
+
+  /* 语音：浏览器直连 /audio/speech，合成完直接播放 */
+  function runTTS(host) {
+    const c = Miya.api.get('voice');
+    const out = host.querySelector('[data-result="voice"]');
+    if (!out) return;
+
+    if (!String(c.baseUrl || '').trim() || !String(c.apiKey || '').trim()) {
+      Miya.toast('先填 API 地址和密钥');
+      return;
+    }
+
+    const base = String(c.baseUrl).replace(/\/+$/, '');
+    const url = /\/audio\/speech$/.test(base) ? base : base + '/audio/speech';
+
+    const payload = {
+      model: String(c.model || 'tts-1').trim(),
+      input: String(c.sample || '').trim() || '今天下了点雨，你带伞了吗',
+      voice: String(c.voice || 'alloy').trim()
+    };
+
+    out.innerHTML = '<div class="st-res is-wait">正在合成…</div>';
+
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + c.apiKey
+      },
+      body: JSON.stringify(payload)
+    })
+      .then(async (r) => {
+        if (!r.ok) {
+          const d = await r.json().catch(() => null);
+          throw new Error(upstreamErr(r.status, d));
+        }
+        const blob = await r.blob();
+        if (!blob || !blob.size) throw new Error('返回的是空音频');
+
+        const audio = new Audio(URL.createObjectURL(blob));
+        audio.play().catch(() => {});
+        out.innerHTML = '<div class="st-res is-ok">合成成功 · ' +
+          Math.round(blob.size / 1024) + ' KB · 正在播放</div>';
+      })
+      .catch((err) => {
+        const msg = String((err && err.message) || err);
+        out.innerHTML = '<div class="st-res is-err">' +
+          esc(/failed to fetch|networkerror|load failed/i.test(msg) ? CORS_TIP : msg) + '</div>';
+      });
+  }
+
   /* ---------------- 事件 ---------------- */
   function bind(host) {
     host.onclick = (e) => {
@@ -530,7 +952,102 @@
           Miya.toast('已重置，正在刷新');
           setTimeout(() => location.reload(), 600);
         }
+        return;
       }
+
+      /* ---- 常用服务商地址 ---- */
+      const pv = e.target.closest('[data-prov]');
+      if (pv) {
+        const kind = pv.dataset.prov;
+        const url = pv.dataset.url;
+        const c = Miya.api.get(kind);
+        const inp = host.querySelector('[data-field="' + kind + '.baseUrl"]');
+
+        if (url) {
+          c.baseUrl = url;
+          Miya.api.set(kind, c);
+          if (inp) inp.value = url;
+          Miya.$$('[data-prov="' + kind + '"]', host).forEach((b) => {
+            b.classList.toggle('on', b.dataset.url === url);
+          });
+        } else {
+          /* 自定义：光标直接落到地址框里 */
+          Miya.$$('[data-prov="' + kind + '"]', host).forEach((b) => {
+            b.classList.toggle('on', b === pv);
+          });
+          if (inp) { inp.focus(); inp.select(); }
+        }
+
+        const pill = host.querySelector('[data-pill-api="' + kind + '"]');
+        if (pill) {
+          const on = Miya.api.ready(kind);
+          pill.textContent = on ? '本机' : '服务端';
+          pill.classList.toggle('on', on);
+        }
+        return;
+      }
+
+      /* ---- 密钥显示 / 隐藏 ---- */
+      const eye = e.target.closest('[data-eye]');
+      if (eye) {
+        const kind = eye.dataset.eye;
+        const box = (eye.closest('.st-card') || host).querySelector('[data-field="' + kind + '.apiKey"]');
+        if (box) {
+          const toText = box.type === 'password';
+          box.type = toText ? 'text' : 'password';
+          eye.textContent = toText ? '隐藏' : '显示';
+        }
+        return;
+      }
+
+      /* ---- 拉取模型 ---- */
+      const pull = e.target.closest('[data-pull]');
+      if (pull) { pullModels(pull.dataset.pull, pull); return; }
+
+      /* ---- 选中模型 ---- */
+      const mk = e.target.closest('[data-pick-model]');
+      if (mk) {
+        const kind = mk.dataset.kind;
+        const c = Miya.api.get(kind);
+        c.model = mk.dataset.id;
+        Miya.api.set(kind, c);
+
+        const inp = host.querySelector('[data-field="' + kind + '.model"]');
+        if (inp) inp.value = c.model;
+        const box = host.querySelector('[data-models="' + kind + '"]');
+        if (box) box.innerHTML = '';
+        Miya.toast('已选 ' + c.model);
+        return;
+      }
+
+      /* ---- 画幅 ---- */
+      const sz = e.target.closest('[data-size]');
+      if (sz) {
+        const val = sz.dataset.size;
+        const c = Miya.api.get('image');
+        c.size = val;
+        Miya.api.set('image', c);
+        Miya.$$('[data-size]', host).forEach((b) => {
+          b.classList.toggle('on', b.dataset.size === val);
+        });
+        return;
+      }
+
+      /* ---- 清 seed ---- */
+      if (e.target.closest('[data-seedclear]')) {
+        const c = Miya.api.get('image');
+        c.seed = '';
+        Miya.api.set('image', c);
+        const inp = host.querySelector('[data-field="image.seed"]');
+        if (inp) inp.value = '';
+        Miya.toast('Seed 已清空，下次随机');
+        return;
+      }
+
+      /* ---- 三个测试按钮 ---- */
+      if (e.target.closest('[data-testchat]')) { runPing(host); return; }
+      if (e.target.closest('[data-testimg]')) { runImage(host); return; }
+      if (e.target.closest('[data-testtts]')) { runTTS(host); return; }
     };
 
     /* 滑块与输入 */
@@ -558,6 +1075,34 @@
           Miya.saveSettings();
           const out = host.querySelector('[data-out="' + raw + '"]');
           if (out) out.textContent = String(v) + suffix;
+        }
+        return;
+      }
+
+      /* 接口字段：地址 / 密钥 / 模型 / 提示词 / seed，边打边存 */
+      const fd = el.closest('[data-field]');
+      if (fd) {
+        const dot = fd.dataset.field.indexOf('.');
+        const kind = fd.dataset.field.slice(0, dot);
+        const key = fd.dataset.field.slice(dot + 1);
+
+        const c = Miya.api.get(kind);
+        c[key] = (key === 'seed') ? (fd.value === '' ? '' : Number(fd.value)) : fd.value;
+        Miya.api.set(kind, c);
+
+        /* 地址变了就重新点亮对应的服务商 */
+        if (key === 'baseUrl') {
+          const cur = String(fd.value || '').replace(/\/+$/, '');
+          Miya.$$('[data-prov="' + kind + '"]', host).forEach((b) => {
+            b.classList.toggle('on', !!cur && b.dataset.url === cur);
+          });
+        }
+
+        const pill = host.querySelector('[data-pill-api="' + kind + '"]');
+        if (pill) {
+          const on = Miya.api.ready(kind);
+          pill.textContent = on ? '本机' : '服务端';
+          pill.classList.toggle('on', on);
         }
         return;
       }
