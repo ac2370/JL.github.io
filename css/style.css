@@ -7235,6 +7235,14 @@ body.has-wall #phone-container{
 .dv-pav img{width:100%;height:100%;object-fit:cover;filter:grayscale(100%);}
 .dv-pav b{font-size:16px;font-weight:500;color:#6c7076;}
 .dv-pmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;}
+.dv-prow{display:flex;align-items:center;gap:7px;min-width:0;}
+.dv-prow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.dv-psex{
+  flex:none;font-size:9px;font-style:normal;line-height:1;letter-spacing:.6px;
+  color:#b0b4b9;border:1px solid #ececef;border-radius:6px;padding:3px 5px;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+.dv-psex:active{background:#f4f4f6;color:#6c7076;border-color:#e2e2e6;}
 .dv-pmain b{font-size:13.5px;font-weight:600;letter-spacing:.1px;color:#1c1c1e;}
 .dv-pmain i{
   font-size:10.5px;font-style:normal;color:#9aa0a6;letter-spacing:.1px;
@@ -7370,6 +7378,18 @@ body.has-wall #phone-container{
   padding:9px 2px;border-bottom:1px solid #f6f6f8;font-size:12px;color:#3a3b3e;
 }
 .dv-peek i{font-size:10px;font-style:normal;color:#b0b4b9;}
+.dv-peek.is-silent{opacity:.45;}
+.dv-peek.is-silent i{color:#c8ccd1;}
+
+/* 被发现：四档 */
+.dv-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:2px 0 0;}
+.dv-segbtn{
+  border:1px solid #ececef;background:#fff;color:#6c7076;
+  border-radius:11px;padding:9px 0;font:inherit;font-size:11.5px;
+  letter-spacing:.3px;cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+.dv-segbtn.is-on{background:#1c1c1e;border-color:#1c1c1e;color:#fff;}
+.dv-segbtn:active{opacity:.6;}
 
 /* ---------- App 页 ---------- */
 .dv-nav{
