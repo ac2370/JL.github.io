@@ -1,6 +1,6 @@
 /* =========================================================
- * main.js —— 内核 / 桌面 / 分页 / 内置小应用
- * 依次包含：ICONS · APP_CONFIG · Miya 内核 · 分页 · 内置应用注册
+ * main.js 鈥斺€?鍐呮牳 / 妗岄潰 / 鍒嗛〉 / 鍐呯疆灏忓簲鐢?
+ * 渚濇鍖呭惈锛欼CONS 路 APP_CONFIG 路 Miya 鍐呮牳 路 鍒嗛〉 路 鍐呯疆搴旂敤娉ㄥ唽
  * ======================================================= */
 
 
@@ -8,8 +8,8 @@
 
 /* =========================================================
  * js/core/icons.js
- * 全部图标为内联 SVG 线条（单色），新增应用在这里加一条即可
- * 用法：ICONS.chat  → 返回 svg 字符串
+ * 鍏ㄩ儴鍥炬爣涓哄唴鑱?SVG 绾挎潯锛堝崟鑹诧級锛屾柊澧炲簲鐢ㄥ湪杩欓噷鍔犱竴鏉″嵆鍙?
+ * 鐢ㄦ硶锛欼CONS.chat  鈫?杩斿洖 svg 瀛楃涓?
  * =======================================================*/
 (function () {
   'use strict';
@@ -19,7 +19,7 @@
     '" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
 
   window.ICONS = {
-    /* 桌面 / Dock 应用图标 */
+    /* 妗岄潰 / Dock 搴旂敤鍥炬爣 */
     diary: S('<path d="M6 3.6h10.4a1.6 1.6 0 0 1 1.6 1.6v13.6a1.6 1.6 0 0 1-1.6 1.6H6z"/><path d="M6 3.6v17.2"/><path d="M9.6 8h4.8M9.6 11.4h4.8M9.6 14.8h3"/>'),
     theater: S('<path d="M3.6 8.4a2 2 0 0 1 2-2h12.8a2 2 0 0 1 2 2v1.1a2.6 2.6 0 0 0 0 5.1v1.1a2 2 0 0 1-2 2H5.6a2 2 0 0 1-2-2v-1.1a2.6 2.6 0 0 0 0-5.1z"/><path d="M12 8.6v9.2" stroke-dasharray="1 2.4"/>'),
     mcp: S('<circle cx="12" cy="5.2" r="2.4"/><circle cx="5.4" cy="17.6" r="2.4"/><circle cx="18.6" cy="17.6" r="2.4"/><path d="M10.9 7.4 6.6 15.3M13.1 7.4l4.3 7.9M7.9 17.6h8.2"/>'),
@@ -40,7 +40,7 @@
     settings: S('<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2.1" fill="#f6f7f8" fill-opacity=".95"/><circle cx="15" cy="12" r="2.1" fill="#f6f7f8" fill-opacity=".95"/><circle cx="10" cy="17" r="2.1" fill="#f6f7f8" fill-opacity=".95"/>'),
     forum: S('<path d="M4 6.5h16v9.2H9.4L5.2 19v-3.3H4z"/><path d="M8 10h8M8 12.8h5"/>'),
 
-    /* 界面用图标 */
+    /* 鐣岄潰鐢ㄥ浘鏍?*/
     back: S('<path d="M15 5 8 12l7 7"/>', 1.5),
     plus: S('<path d="M12 5v14M5 12h14"/>', 1.5),
     send: S('<path d="M4.5 12 20 4.5 15.5 20 12 13.5z"/>', 1.4),
@@ -49,7 +49,7 @@
     chevron: S('<path d="M9 6l6 6-6 6"/>', 1.4),
     star: S('<path d="M12 4.5l2.3 4.9 5.2.7-3.8 3.7.9 5.2-4.6-2.5-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>', 1.2),
 
-    /* 播放器控制 */
+    /* 鎾斁鍣ㄦ帶鍒?*/
     repeat: S('<path d="M6.4 8h9.8a2.4 2.4 0 0 1 2.4 2.4v1.3"/><path d="M16.2 5.4 19 8l-2.8 2.6"/><path d="M17.6 16H7.8a2.4 2.4 0 0 1-2.4-2.4v-1.3"/><path d="M7.8 18.6 5 16l2.8-2.6"/>', 1.1),
     prev: S('<path d="M17.5 6.2v11.6L9.2 12z"/><path d="M6.8 6.2v11.6"/>', 1.2),
     next: S('<path d="M6.5 6.2v11.6L14.8 12z"/><path d="M17.2 6.2v11.6"/>', 1.2),
@@ -57,7 +57,7 @@
     pause: S('<path d="M9 5.8v12.4M15 5.8v12.4"/>', 1.8),
     list: S('<path d="M4 7h16M4 12h16M4 17h10"/>', 1.2),
 
-    /* 兜底 */
+    /* 鍏滃簳 */
     app: S('<rect x="4.5" y="4.5" width="15" height="15" rx="4"/>')
   };
 })();
@@ -67,40 +67,40 @@
 
 /* =========================================================
  * js/core/config.js
- * 桌面数据配置：小组件内容、桌面图标顺序、Dock 顺序、消息胶囊
- * 想改桌面（换天数、换文案、调图标顺序）只动这里，不用碰结构代码
+ * 妗岄潰鏁版嵁閰嶇疆锛氬皬缁勪欢鍐呭銆佹闈㈠浘鏍囬『搴忋€丏ock 椤哄簭銆佹秷鎭兌鍥?
+ * 鎯虫敼妗岄潰锛堟崲澶╂暟銆佹崲鏂囨銆佽皟鍥炬爣椤哄簭锛夊彧鍔ㄨ繖閲岋紝涓嶇敤纰扮粨鏋勪唬鐮?
  * =======================================================*/
 window.APP_CONFIG = {
 
-  /* ---------- 纪念日小组件 ---------- */
+  /* ---------- 绾康鏃ュ皬缁勪欢 ---------- */
   widget: {
-    since: '2026.07.27',          // 横线上方的日期
-    days: 34,                     // 大号数字；想自动算可以改成计算函数
-    note: '请继续成为我生命中\n不可或缺的存在。'  // \n 会换成换行
+    since: '2026.07.27',          // 妯嚎涓婃柟鐨勬棩鏈?
+    days: 34,                     // 澶у彿鏁板瓧锛涙兂鑷姩绠楀彲浠ユ敼鎴愯绠楀嚱鏁?
+    note: '璇风户缁垚涓烘垜鐢熷懡涓璡n涓嶅彲鎴栫己鐨勫瓨鍦ㄣ€?  // \n 浼氭崲鎴愭崲琛?
   },
 
-  /* ---------- 桌面图标（按 id 引用已注册的应用，顺序即显示顺序） ---------- */
+  /* ---------- 妗岄潰鍥炬爣锛堟寜 id 寮曠敤宸叉敞鍐岀殑搴旂敤锛岄『搴忓嵆鏄剧ず椤哄簭锛?---------- */
   desktopApps: ['diary', 'theater', 'bridge', 'music', 'nest', 'market'],
 
-  /* ---------- 桌面第二排（四列小图标） ---------- */
+  /* ---------- 妗岄潰绗簩鎺掞紙鍥涘垪灏忓浘鏍囷級 ---------- */
   desktopApps2: ['calendar', 'weather', 'memo', 'device'],
 
-  /* ---------- Dock 图标 ---------- */
+  /* ---------- Dock 鍥炬爣 ---------- */
   dockApps: ['worldbook', 'chat', 'photos', 'settings'],
 
-  /* ---------- 顶部/底部消息胶囊（side: left / right） ---------- */
+  /* ---------- 椤堕儴/搴曢儴娑堟伅鑳跺泭锛坰ide: left / right锛?---------- */
   notices: [
     {
       side: 'left',
       avatar: 'a',
-      main: '✧ ./ 我在一萬顆星星中找到了你 ✧ ./',
-      sub: '✧ stay close to me'
+      main: '鉁?./ 鎴戝湪涓€钀鏄熸槦涓壘鍒颁簡浣?鉁?./',
+      sub: '鉁?stay close to me'
     },
     {
       side: 'right',
       avatar: 'b',
-      main: '我們的世界不應該只剩下彼此了嗎 ㅇㅈㅇ',
-      sub: '✧ 我们的... 🤍🖤'
+      main: '鎴戝€戠殑涓栫晫涓嶆噳瑭插彧鍓╀笅褰兼浜嗗棊 銋囥厛銋?,
+      sub: '鉁?鎴戜滑鐨?.. 馃馃枻'
     }
   ]
 };
@@ -110,13 +110,13 @@ window.APP_CONFIG = {
 
 /* =========================================================
  * js/core/boot.js
- * 内核：命名空间 / 本地存储 / 应用注册表 / 路由 / 桌面渲染 / 时钟
+ * 鍐呮牳锛氬懡鍚嶇┖闂?/ 鏈湴瀛樺偍 / 搴旂敤娉ㄥ唽琛?/ 璺敱 / 妗岄潰娓叉煋 / 鏃堕挓
  * ---------------------------------------------------------
- * 新增一个 App 的完整流程：
- *   1. 写一个 js/modules/xxx.js
- *   2. 在里面调用 Miya.register({ id, name, icon, subtitle, render(host, ctx) })
- *   3. 在 index.html 里加一行 <script src="js/modules/xxx.js"></script>
- *   4. 想出现在桌面/Dock，就在 js/core/config.js 的数组里加上它的 id
+ * 鏂板涓€涓?App 鐨勫畬鏁存祦绋嬶細
+ *   1. 鍐欎竴涓?js/modules/xxx.js
+ *   2. 鍦ㄩ噷闈㈣皟鐢?Miya.register({ id, name, icon, subtitle, render(host, ctx) })
+ *   3. 鍦?index.html 閲屽姞涓€琛?<script src="js/modules/xxx.js"></script>
+ *   4. 鎯冲嚭鐜板湪妗岄潰/Dock锛屽氨鍦?js/core/config.js 鐨勬暟缁勯噷鍔犱笂瀹冪殑 id
  * =======================================================*/
 (function () {
   'use strict';
@@ -125,7 +125,7 @@ window.APP_CONFIG = {
   const ICONS = window.ICONS || {};
   const PREFIX = 'miya.';
 
-  /* ---------------- 本地存储 ---------------- */
+  /* ---------------- 鏈湴瀛樺偍 ---------------- */
   const store = {
     get(key, fallback) {
       try {
@@ -150,7 +150,7 @@ window.APP_CONFIG = {
     }
   };
 
-  /* ---------------- 小工具 ---------------- */
+  /* ---------------- 灏忓伐鍏?---------------- */
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
   const pad = (n) => String(n).padStart(2, '0');
@@ -160,17 +160,17 @@ window.APP_CONFIG = {
     }[c]));
   const hhmm = (d) => pad(d.getHours()) + ':' + pad(d.getMinutes());
 
-  /* ---------------- 设置项 ---------------- */
+  /* ---------------- 璁剧疆椤?---------------- */
   const SETTINGS_DEFAULT = {
-    hour12: true,          // 12 小时制
-    showNotices: true,     // 桌面消息胶囊
-    opaque: false,         // 降低透明度（关毛玻璃）
-    typewriter: true,      // 回复逐字显示（角色级可覆盖）
-    showStatus: true,      // 状态与内心（角色级可覆盖）
-    showThink: false,      // 思维链（角色级可覆盖）
-    timeAware: true,       // 把当前时间写进提示词
-    historyChars: 3200,    // 每轮发给模型的前文字数上限
-    wall: ''               // 桌面壁纸 dataURL
+    hour12: true,          // 12 灏忔椂鍒?
+    showNotices: true,     // 妗岄潰娑堟伅鑳跺泭
+    opaque: false,         // 闄嶄綆閫忔槑搴︼紙鍏虫瘺鐜荤拑锛?
+    typewriter: true,      // 鍥炲閫愬瓧鏄剧ず锛堣鑹茬骇鍙鐩栵級
+    showStatus: true,      // 鐘舵€佷笌鍐呭績锛堣鑹茬骇鍙鐩栵級
+    showThink: false,      // 鎬濈淮閾撅紙瑙掕壊绾у彲瑕嗙洊锛?
+    timeAware: true,       // 鎶婂綋鍓嶆椂闂村啓杩涙彁绀鸿瘝
+    historyChars: 3200,    // 姣忚疆鍙戠粰妯″瀷鐨勫墠鏂囧瓧鏁颁笂闄?
+    wall: ''               // 妗岄潰澹佺焊 dataURL
   };
   const settings = Object.assign({}, SETTINGS_DEFAULT, store.get('settings', {}));
   function saveSettings() { store.set('settings', settings); }
@@ -178,7 +178,7 @@ window.APP_CONFIG = {
   function applySettings() {
     document.body.classList.toggle('is-opaque', !!settings.opaque);
 
-    /* 壁纸：有就铺到外壳上，没有就还原成原来的磨砂渐变 */
+    /* 澹佺焊锛氭湁灏遍摵鍒板澹充笂锛屾病鏈夊氨杩樺師鎴愬師鏉ョ殑纾ㄧ爞娓愬彉 */
     const wall = settings.wall || '';
     document.body.classList.toggle('has-wall', !!wall);
     if (wall) {
@@ -194,7 +194,7 @@ window.APP_CONFIG = {
     renderClock();
   }
 
-  /* 壁纸是深是浅，决定文字用黑还是白（缩到 8×8 取平均亮度） */
+  /* 澹佺焊鏄繁鏄祬锛屽喅瀹氭枃瀛楃敤榛戣繕鏄櫧锛堢缉鍒?8脳8 鍙栧钩鍧囦寒搴︼級 */
   function detectWallTone(src) {
     const img = new Image();
     img.onload = () => {
@@ -220,8 +220,8 @@ window.APP_CONFIG = {
     img.src = src;
   }
 
-  /* ---------------- 时钟 ---------------- */
-  const WEEK = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  /* ---------------- 鏃堕挓 ---------------- */
+  const WEEK = ['鏄熸湡鏃?, '鏄熸湡涓€', '鏄熸湡浜?, '鏄熸湡涓?, '鏄熸湡鍥?, '鏄熸湡浜?, '鏄熸湡鍏?];
   function renderClock() {
     const d = new Date();
     const $clock = $('#clock');
@@ -241,18 +241,18 @@ window.APP_CONFIG = {
     $('#ymd').textContent = d.getFullYear() + '.' + pad(d.getMonth() + 1) + '.' + pad(d.getDate());
     $('#weekday').textContent = WEEK[d.getDay()];
 
-    /* 桌面顶屏时钟：大号数字 + 月日星期 */
+    /* 妗岄潰椤跺睆鏃堕挓锛氬ぇ鍙锋暟瀛?+ 鏈堟棩鏄熸湡 */
     const big = $('#hc-time');
     if (big) big.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
     const bigDate = $('#hc-date');
     if (bigDate) {
-      bigDate.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + WEEK[d.getDay()].replace('星期', '周');
+      bigDate.textContent = (d.getMonth() + 1) + '鏈? + d.getDate() + '鏃?' + WEEK[d.getDay()].replace('鏄熸湡', '鍛?);
     }
   }
 
-  /* ---------------- 接口配置（对话 / 生图 / 语音） ----------------
-     存在本机 localStorage，前端可以直接改；留空就用 Netlify 环境变量那套。
-     chat 的请求会把它带在 body.api 里，由后端函数覆盖环境变量。 */
+  /* ---------------- 鎺ュ彛閰嶇疆锛堝璇?/ 鐢熷浘 / 璇煶锛?----------------
+     瀛樺湪鏈満 localStorage锛屽墠绔彲浠ョ洿鎺ユ敼锛涚暀绌哄氨鐢?Netlify 鐜鍙橀噺閭ｅ銆?
+     chat 鐨勮姹備細鎶婂畠甯﹀湪 body.api 閲岋紝鐢卞悗绔嚱鏁拌鐩栫幆澧冨彉閲忋€?*/
   const API_KEYS = { chat: 'api.chat', image: 'api.image', voice: 'api.voice' };
 
   const api = {
@@ -266,14 +266,14 @@ window.APP_CONFIG = {
     clear(kind) {
       store.del(API_KEYS[kind] || API_KEYS.chat);
     },
-    /* 三项都填了才算一次完整配置 */
+    /* 涓夐」閮藉～浜嗘墠绠椾竴娆″畬鏁撮厤缃?*/
     ready(kind) {
       const c = api.get(kind);
       return !!(String(c.baseUrl || '').trim() && String(c.apiKey || '').trim());
     }
   };
 
-  /* ---------------- 应用注册表 ---------------- */
+  /* ---------------- 搴旂敤娉ㄥ唽琛?---------------- */
   const registry = new Map();
   const state = { currentApp: null };
 
@@ -289,7 +289,7 @@ window.APP_CONFIG = {
 
     register(app) {
       if (!app || !app.id || typeof app.render !== 'function') {
-        console.warn('[Miya] register 失败：缺少 id 或 render', app);
+        console.warn('[Miya] register 澶辫触锛氱己灏?id 鎴?render', app);
         return;
       }
       registry.set(app.id, app);
@@ -299,7 +299,7 @@ window.APP_CONFIG = {
     unregister(id) { registry.delete(id); },
 
     openApp(id, back) {
-      /* back：打开后按返回键回到哪一页，例如从应用市场进小程序就回市场 */
+      /* back锛氭墦寮€鍚庢寜杩斿洖閿洖鍒板摢涓€椤碉紝渚嬪浠庡簲鐢ㄥ競鍦鸿繘灏忕▼搴忓氨鍥炲競鍦?*/
       Miya._backTo = (typeof back === 'string' && back) ? back : '';
       const next = '#/app/' + id;
       if (location.hash === next) mountApp(id, '');
@@ -318,7 +318,7 @@ window.APP_CONFIG = {
   };
   window.Miya = Miya;
 
-  /* ---------------- 轻提示 ---------------- */
+  /* ---------------- 杞绘彁绀?---------------- */
   let toastTimer = null;
   function toast(text, ms) {
     const box = $('#global-modal-container');
@@ -335,8 +335,8 @@ window.APP_CONFIG = {
     toastTimer = setTimeout(() => node.classList.remove('is-show'), ms || 1600);
   }
 
-  /* ---------------- 桌面渲染 ---------------- */
-  /* ---------------- 桌面卡片：本地内容 + 纪念日 ---------------- */
+  /* ---------------- 妗岄潰娓叉煋 ---------------- */
+  /* ---------------- 妗岄潰鍗＄墖锛氭湰鍦板唴瀹?+ 绾康鏃?---------------- */
   const HOME_KEY = 'home.card.v1';
 
   function ymdOf(d) {
@@ -371,7 +371,7 @@ window.APP_CONFIG = {
     return next;
   }
 
-  /* 日历里勾了「显示在主屏幕」的纪念日：取离今天最近的一条过去日期，没有就取最近的将来 */
+  /* 鏃ュ巻閲屽嬀浜嗐€屾樉绀哄湪涓诲睆骞曘€嶇殑绾康鏃ワ細鍙栫浠婂ぉ鏈€杩戠殑涓€鏉¤繃鍘绘棩鏈燂紝娌℃湁灏卞彇鏈€杩戠殑灏嗘潵 */
   function annivOf() {
     const all = store.get('calendar.plans.v1', null);
     if (!all || typeof all !== 'object') return null;
@@ -421,7 +421,7 @@ window.APP_CONFIG = {
     return [
       '<article class="glass-card widget-anniv">',
       '  <div class="anniv-top">',
-      '    <span class="avatar avatar-a' + (card.photoA ? ' has-photo' : '') + '" role="button" tabindex="0" data-photo="photoA" aria-label="换成你选的图片">' + photoA + '</span>',
+      '    <span class="avatar avatar-a' + (card.photoA ? ' has-photo' : '') + '" role="button" tabindex="0" data-photo="photoA" aria-label="鎹㈡垚浣犻€夌殑鍥剧墖">' + photoA + '</span>',
       '    <div class="wave">',
       '      <span class="since' + (anniv ? ' is-locked' : '') + '"' + (anniv ? '' : ' data-edit="since"') + '>' + esc(since) + '</span>',
       '      <svg viewBox="0 0 80 20" preserveAspectRatio="none" aria-hidden="true">',
@@ -430,7 +430,7 @@ window.APP_CONFIG = {
       '        <circle cx="79" cy="10" r="1.4" fill="#b9bec3"/>',
       '      </svg>',
       '    </div>',
-      '    <span class="avatar avatar-b' + (card.photoB ? ' has-photo' : '') + '" role="button" tabindex="0" data-photo="photoB" aria-label="换成你选的图片">' + photoB + '</span>',
+      '    <span class="avatar avatar-b' + (card.photoB ? ' has-photo' : '') + '" role="button" tabindex="0" data-photo="photoB" aria-label="鎹㈡垚浣犻€夌殑鍥剧墖">' + photoB + '</span>',
       '  </div>',
       '  <div class="anniv-count">',
       '    <span class="num" data-days>0</span>',
@@ -443,7 +443,7 @@ window.APP_CONFIG = {
 
   function iconHTML(app) {
     const key = app.icon || app.id;
-    /* 自定义 App 的图标是 dataURL（装的时候从包里取或生成的），直接当图片用 */
+    /* 鑷畾涔?App 鐨勫浘鏍囨槸 dataURL锛堣鐨勬椂鍊欎粠鍖呴噷鍙栨垨鐢熸垚鐨勶級锛岀洿鎺ュ綋鍥剧墖鐢?*/
     if (typeof key === 'string' && key.indexOf('data:') === 0) {
       return '<img class="icon-img" src="' + String(key).replace(/"/g, '&quot;') + '" alt="">';
     }
@@ -503,7 +503,7 @@ window.APP_CONFIG = {
     animateDays();
   }
 
-  /* 数字从 0 滚到目标值 */
+  /* 鏁板瓧浠?0 婊氬埌鐩爣鍊?*/
   function animateDays() {
     const node = $('[data-days]');
     if (!node) return;
@@ -524,8 +524,8 @@ window.APP_CONFIG = {
     requestAnimationFrame(frame);
   }
 
-  /* ---------------- App 挂载 / 卸载 ---------------- */
-  /* 打开 App 时把「分页 + Dock + 圆点」整体压暗后移 */
+  /* ---------------- App 鎸傝浇 / 鍗歌浇 ---------------- */
+  /* 鎵撳紑 App 鏃舵妸銆屽垎椤?+ Dock + 鍦嗙偣銆嶆暣浣撳帇鏆楀悗绉?*/
   function setShellBehind(on) {
     ['#pager', '#dock', '#pager-dots'].forEach(function (sel) {
       const node = $(sel);
@@ -536,12 +536,12 @@ window.APP_CONFIG = {
   function mountApp(id, param) {
     const app = registry.get(id);
     if (!app) {
-      toast('这个应用还没安装');
+      toast('杩欎釜搴旂敤杩樻病瀹夎');
       return;
     }
     state.currentApp = id;
 
-    /* 切到别的 App 时，把「聊天整屏接管」的状态清掉 */
+    /* 鍒囧埌鍒殑 App 鏃讹紝鎶娿€岃亰澶╂暣灞忔帴绠°€嶇殑鐘舵€佹竻鎺?*/
     const appShell = $('#app-view-container');
     if (appShell) appShell.classList.remove('is-chat-full');
 
@@ -560,8 +560,8 @@ window.APP_CONFIG = {
     try {
       app.render(host, { param: param || '', app: app, body: body });
     } catch (err) {
-      console.error('[Miya] 应用渲染出错：' + id, err);
-      host.innerHTML = '<p class="empty-hint">页面加载失败了…</p>';
+      console.error('[Miya] 搴旂敤娓叉煋鍑洪敊锛? + id, err);
+      host.innerHTML = '<p class="empty-hint">椤甸潰鍔犺浇澶辫触浜嗏€?/p>';
     }
 
     const container = $('#app-view-container');
@@ -581,7 +581,7 @@ window.APP_CONFIG = {
     }, 340);
   }
 
-  /* ---------------- 路由：#/ ←→ #/app/<id> ---------------- */
+  /* ---------------- 璺敱锛?/ 鈫愨啋 #/app/<id> ---------------- */
   function route() {
     const hash = location.hash || '#/';
     const m = hash.match(/^#\/app\/([A-Za-z0-9_-]+)(?:\/(.*))?$/);
@@ -590,7 +590,7 @@ window.APP_CONFIG = {
   }
 
   function bindEvents() {
-    /* 图标 / 胶囊点击（事件委托，无需给每个按钮绑定） */
+    /* 鍥炬爣 / 鑳跺泭鐐瑰嚮锛堜簨浠跺鎵橈紝鏃犻渶缁欐瘡涓寜閽粦瀹氾級 */
     document.addEventListener('click', (e) => {
       const trigger = e.target.closest('[data-app]');
       if (trigger) {
@@ -599,7 +599,7 @@ window.APP_CONFIG = {
       }
     });
 
-    /* 键盘可访问 */
+    /* 閿洏鍙闂?*/
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && document.activeElement && document.activeElement.dataset && document.activeElement.dataset.app) {
         Miya.openApp(document.activeElement.dataset.app);
@@ -614,8 +614,8 @@ window.APP_CONFIG = {
     window.addEventListener('hashchange', route);
   }
 
-  /* ---------------- 桌面卡片：换图 / 长按改字 ---------------- */
-  /* 图片压到 320px 正方形，存成 dataURL，避免把 localStorage 占满 */
+  /* ---------------- 妗岄潰鍗＄墖锛氭崲鍥?/ 闀挎寜鏀瑰瓧 ---------------- */
+  /* 鍥剧墖鍘嬪埌 320px 姝ｆ柟褰紝瀛樻垚 dataURL锛岄伩鍏嶆妸 localStorage 鍗犳弧 */
   function shrinkImage(file, size) {
     return new Promise((resolve, reject) => {
       const fr = new FileReader();
@@ -657,13 +657,13 @@ window.APP_CONFIG = {
         patch[key] = data;
         saveHomeCard(patch);
         refreshHome();
-        toast('换好了');
-      }).catch(() => toast('这张图读不出来'));
+        toast('鎹㈠ソ浜?);
+      }).catch(() => toast('杩欏紶鍥捐涓嶅嚭鏉?));
     });
     input.click();
   }
 
-  /* 第二页的图（拍立得 / 大头像）是静态节点，换图后把 src 顶上去 */
+  /* 绗簩椤电殑鍥撅紙鎷嶇珛寰?/ 澶уご鍍忥級鏄潤鎬佽妭鐐癸紝鎹㈠浘鍚庢妸 src 椤朵笂鍘?*/
   function applyHomePhotos() {
     const card = homeCard();
     $$('[data-photo]').forEach((el) => {
@@ -681,7 +681,7 @@ window.APP_CONFIG = {
     });
   }
 
-  /* 改完桌面卡片只重画这一块，别整页闪 */
+  /* 鏀瑰畬妗岄潰鍗＄墖鍙噸鐢昏繖涓€鍧楋紝鍒暣椤甸棯 */
   function refreshHome() {
     const widgetArea = $('#widget-area');
     if (widgetArea) widgetArea.innerHTML = widgetHTML();
@@ -692,7 +692,7 @@ window.APP_CONFIG = {
     applyHomePhotos();
   }
 
-  /* 长按 480ms 进入原地编辑，回车或失焦保存 */
+  /* 闀挎寜 480ms 杩涘叆鍘熷湴缂栬緫锛屽洖杞︽垨澶辩劍淇濆瓨 */
   function startEdit(node) {
     const field = node.dataset.edit;
     if (!field) return;
@@ -712,7 +712,7 @@ window.APP_CONFIG = {
       node.removeAttribute('contenteditable');
       node.classList.remove('is-editing');
       if (!save) { refreshHome(); return; }
-      /* 短句那行有 text-transform:uppercase，innerText 会被转成大写，只有多行的 note 才用 innerText */
+      /* 鐭彞閭ｈ鏈?text-transform:uppercase锛宨nnerText 浼氳杞垚澶у啓锛屽彧鏈夊琛岀殑 note 鎵嶇敤 innerText */
       const raw = field === 'note' ? (node.innerText || '') : (node.textContent || '');
       const text = raw.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
       const patch = {};
@@ -720,7 +720,7 @@ window.APP_CONFIG = {
       if (field === 'line' && !text) patch.line = 'Be with you';
       saveHomeCard(patch);
       refreshHome();
-      toast('改好了');
+      toast('鏀瑰ソ浜?);
     };
     const onKey = (e) => {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
@@ -761,13 +761,13 @@ window.APP_CONFIG = {
       if (photo && e.key === 'Enter') { e.preventDefault(); pickPhoto(photo.dataset.photo); }
     });
 
-    /* 日历那边存了新的纪念日，回到桌面要重算天数 */
+    /* 鏃ュ巻閭ｈ竟瀛樹簡鏂扮殑绾康鏃ワ紝鍥炲埌妗岄潰瑕侀噸绠楀ぉ鏁?*/
     window.addEventListener('miya:anniv-updated', () => {
       if (host) renderDesktop();
     });
   }
 
-  /* ---------------- 启动 ---------------- */
+  /* ---------------- 鍚姩 ---------------- */
   function boot() {
     applySettings();
     renderDesktop();
@@ -782,7 +782,7 @@ window.APP_CONFIG = {
       setTimeout(() => splash.remove(), 1500);
     }
 
-    console.log('%c Miya 小手机已启动 v' + Miya.version, 'color:#5e636a');
+    console.log('%c Miya 灏忔墜鏈哄凡鍚姩 v' + Miya.version, 'color:#5e636a');
   }
 
   if (document.readyState === 'loading') {
@@ -797,12 +797,12 @@ window.APP_CONFIG = {
 
 /* =========================================================
  * js/core/pages.js
- * 分页：横向 scroll-snap 滑动 + 圆点点击切换 + 播放器交互
+ * 鍒嗛〉锛氭í鍚?scroll-snap 婊戝姩 + 鍦嗙偣鐐瑰嚮鍒囨崲 + 鎾斁鍣ㄤ氦浜?
  * ---------------------------------------------------------
- * 新增一页只需：
- *   1. 在 index.html 的 #pager 里加一个 <section class="page">…</section>
- *   2. 在 #pager-dots 里加一个 <button class="dot" data-page="2">
- *   3. 加一份 css/pageN.css
+ * 鏂板涓€椤靛彧闇€锛?
+ *   1. 鍦?index.html 鐨?#pager 閲屽姞涓€涓?<section class="page">鈥?/section>
+ *   2. 鍦?#pager-dots 閲屽姞涓€涓?<button class="dot" data-page="2">
+ *   3. 鍔犱竴浠?css/pageN.css
  * =======================================================*/
 (function () {
   'use strict';
@@ -832,18 +832,18 @@ window.APP_CONFIG = {
     });
     setActive(target);
 
-    /* 兜底：某些环境（后台标签、无动画帧）平滑滚动不生效时直接对齐 */
+    /* 鍏滃簳锛氭煇浜涚幆澧冿紙鍚庡彴鏍囩銆佹棤鍔ㄧ敾甯э級骞虫粦婊氬姩涓嶇敓鏁堟椂鐩存帴瀵归綈 */
     setTimeout(() => {
       if (Math.abs(pager.scrollLeft - left) > 4) pager.scrollLeft = left;
     }, 480);
   }
 
-  /* 圆点点击 */
+  /* 鍦嗙偣鐐瑰嚮 */
   dots.forEach((dot, i) => {
     dot.addEventListener('click', () => goPage(i));
   });
 
-  /* 手指 / 触控板滑动时同步圆点 */
+  /* 鎵嬫寚 / 瑙︽帶鏉挎粦鍔ㄦ椂鍚屾鍦嗙偣 */
   let raf = null;
   pager.addEventListener('scroll', () => {
     if (raf) return;
@@ -853,7 +853,7 @@ window.APP_CONFIG = {
     });
   }, { passive: true });
 
-  /* 键盘左右切换（焦点在页面上时） */
+  /* 閿洏宸﹀彸鍒囨崲锛堢劍鐐瑰湪椤甸潰涓婃椂锛?*/
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     const active = document.activeElement;
@@ -861,10 +861,10 @@ window.APP_CONFIG = {
     goPage(currentIndex() + (e.key === 'ArrowRight' ? 1 : -1));
   });
 
-  /* 窗口尺寸变化时重新对齐当前页，避免停在半页 */
+  /* 绐楀彛灏哄鍙樺寲鏃堕噸鏂板榻愬綋鍓嶉〉锛岄伩鍏嶅仠鍦ㄥ崐椤?*/
   window.addEventListener('resize', () => goPage(currentIndex(), false));
 
-  /* ---------------- 播放器：填充图标 + 播放状态 ---------------- */
+  /* ---------------- 鎾斁鍣細濉厖鍥炬爣 + 鎾斁鐘舵€?---------------- */
   const ICONS = window.ICONS || {};
   document.querySelectorAll('[data-icon]').forEach((node) => {
     const name = node.dataset.icon;
@@ -877,7 +877,7 @@ window.APP_CONFIG = {
     const sync = () => {
       const playing = player.classList.contains('is-playing');
       playBtn.innerHTML = ICONS[playing ? 'pause' : 'play'] || '';
-      playBtn.setAttribute('aria-label', playing ? '暂停' : '播放');
+      playBtn.setAttribute('aria-label', playing ? '鏆傚仠' : '鎾斁');
     };
     sync();
     playBtn.addEventListener('click', () => {
@@ -886,7 +886,7 @@ window.APP_CONFIG = {
     });
   }
 
-  /* 进度条：点击轨道跳转（纯前端演示，按百分比改宽度与滑块位置） */
+  /* 杩涘害鏉★細鐐瑰嚮杞ㄩ亾璺宠浆锛堢函鍓嶇婕旂ず锛屾寜鐧惧垎姣旀敼瀹藉害涓庢粦鍧椾綅缃級 */
   const track = document.querySelector('.bar-track');
   if (track) {
     track.addEventListener('click', (e) => {
@@ -899,96 +899,96 @@ window.APP_CONFIG = {
     });
   }
 
-  /* 暴露给其他模块 / 控制台调试 */
+  /* 鏆撮湶缁欏叾浠栨ā鍧?/ 鎺у埗鍙拌皟璇?*/
   window.Miya = window.Miya || {};
   window.Miya.goPage = goPage;
   window.Miya.currentPage = currentIndex;
 })();
 
 
-/* ================= 内置小应用（相册 / 日记 / 剧场 / 现实桥 / 音乐 / 小家 / 美化 / 日历 / 天气 / 应用市场 / 查手机 / 朋友圈 / 备忘录） ================= */
+/* ================= 鍐呯疆灏忓簲鐢紙鐩稿唽 / 鏃ヨ / 鍓у満 / 鐜板疄妗?/ 闊充箰 / 灏忓 / 缇庡寲 / 鏃ュ巻 / 澶╂皵 / 搴旂敤甯傚満 / 鏌ユ墜鏈?/ 鏈嬪弸鍦?/ 澶囧繕褰曪級 ================= */
 
 /* =========================================================
  * js/modules/collections.js
- * 轻量「内容型」应用：相册 / 日记 / 剧场 / 现实桥 / 音乐 / 小家 / 美化 / 日历 / 天气 / 应用市场 / 查手机 / 朋友圈 / 备忘录
- * 每个应用结构相同：一份数据 + 一个 render，方便照着复制新的 App
+ * 杞婚噺銆屽唴瀹瑰瀷銆嶅簲鐢細鐩稿唽 / 鏃ヨ / 鍓у満 / 鐜板疄妗?/ 闊充箰 / 灏忓 / 缇庡寲 / 鏃ュ巻 / 澶╂皵 / 搴旂敤甯傚満 / 鏌ユ墜鏈?/ 鏈嬪弸鍦?/ 澶囧繕褰?
+ * 姣忎釜搴旂敤缁撴瀯鐩稿悓锛氫竴浠芥暟鎹?+ 涓€涓?render锛屾柟渚跨収鐫€澶嶅埗鏂扮殑 App
  * =======================================================*/
 (function () {
   'use strict';
 
-  /* ---------------- 相册 ---------------- */
+  /* ---------------- 鐩稿唽 ---------------- */
   const PHOTOS = [
-    { emoji: '☾', bg: 'linear-gradient(150deg,#e9ebee,#cfd3d7)' },
-    { emoji: '✧', bg: 'linear-gradient(150deg,#f1f2f4,#d6dade)' },
-    { emoji: '🪟', bg: 'linear-gradient(150deg,#e3e6e9,#c2c7cc)' },
-    { emoji: '☂', bg: 'linear-gradient(150deg,#dfe2e6,#c8ccd1)' },
-    { emoji: '♡', bg: 'linear-gradient(150deg,#eceef0,#d2d6da)' },
-    { emoji: '🌙', bg: 'linear-gradient(150deg,#e6e8eb,#bfc4c9)' },
-    { emoji: '🕯', bg: 'linear-gradient(150deg,#eff0f2,#d8dcdf)' },
-    { emoji: '☕', bg: 'linear-gradient(150deg,#e2e5e8,#cbd0d5)' },
-    { emoji: '✿', bg: 'linear-gradient(150deg,#e8eaec,#cdd2d6)' }
+    { emoji: '鈽?, bg: 'linear-gradient(150deg,#e9ebee,#cfd3d7)' },
+    { emoji: '鉁?, bg: 'linear-gradient(150deg,#f1f2f4,#d6dade)' },
+    { emoji: '馃獰', bg: 'linear-gradient(150deg,#e3e6e9,#c2c7cc)' },
+    { emoji: '鈽?, bg: 'linear-gradient(150deg,#dfe2e6,#c8ccd1)' },
+    { emoji: '鈾?, bg: 'linear-gradient(150deg,#eceef0,#d2d6da)' },
+    { emoji: '馃寵', bg: 'linear-gradient(150deg,#e6e8eb,#bfc4c9)' },
+    { emoji: '馃暞', bg: 'linear-gradient(150deg,#eff0f2,#d8dcdf)' },
+    { emoji: '鈽?, bg: 'linear-gradient(150deg,#e2e5e8,#cbd0d5)' },
+    { emoji: '鉁?, bg: 'linear-gradient(150deg,#e8eaec,#cdd2d6)' }
   ];
 
-  /* ---------------- 日记 ---------------- */
+  /* ---------------- 鏃ヨ ---------------- */
   const DIARY = [
-    { date: '2026.12.02', title: '第 34 天', text: '今天把桌面上多余的图标都删了。剩下的每一个，都指向你。' },
-    { date: '2026.11.28', title: '很轻的一场雨', text: '下班路上没有打伞，走到楼下的时候发现衣服刚好湿透一半，像被谁轻轻拍了一下。' },
-    { date: '2026.11.11', title: '关于安静', text: '原来安静不是没有声音，是所有的声音都不需要回答。' }
+    { date: '2026.12.02', title: '绗?34 澶?, text: '浠婂ぉ鎶婃闈笂澶氫綑鐨勫浘鏍囬兘鍒犱簡銆傚墿涓嬬殑姣忎竴涓紝閮芥寚鍚戜綘銆? },
+    { date: '2026.11.28', title: '寰堣交鐨勪竴鍦洪洦', text: '涓嬬彮璺笂娌℃湁鎵撲紴锛岃蛋鍒版ゼ涓嬬殑鏃跺€欏彂鐜拌。鏈嶅垰濂芥箍閫忎竴鍗婏紝鍍忚璋佽交杞绘媿浜嗕竴涓嬨€? },
+    { date: '2026.11.11', title: '鍏充簬瀹夐潤', text: '鍘熸潵瀹夐潤涓嶆槸娌℃湁澹伴煶锛屾槸鎵€鏈夌殑澹伴煶閮戒笉闇€瑕佸洖绛斻€? }
   ];
 
-  /* ---------------- 剧场 ---------------- */
+  /* ---------------- 鍓у満 ---------------- */
   const SHOWS = [
-    { emoji: '🎬', title: '雨落在窗纱上', meta: '第 1 集 · 24 分钟' },
-    { emoji: '🎭', title: '两个人的房间', meta: '第 2 集 · 31 分钟' },
-    { emoji: '🎞', title: '一万颗星星', meta: '第 3 集 · 18 分钟' },
-    { emoji: '📽', title: '晚安之后', meta: '第 4 集 · 26 分钟' }
+    { emoji: '馃幀', title: '闆ㄨ惤鍦ㄧ獥绾变笂', meta: '绗?1 闆?路 24 鍒嗛挓' },
+    { emoji: '馃幁', title: '涓や釜浜虹殑鎴块棿', meta: '绗?2 闆?路 31 鍒嗛挓' },
+    { emoji: '馃帪', title: '涓€涓囬鏄熸槦', meta: '绗?3 闆?路 18 鍒嗛挓' },
+    { emoji: '馃摻', title: '鏅氬畨涔嬪悗', meta: '绗?4 闆?路 26 鍒嗛挓' }
   ];
 
-  /* ---------------- 现实桥 ---------------- */
+  /* ---------------- 鐜板疄妗?---------------- */
   const BRIDGES = [
-    { name: '窗边的灯', desc: '客厅 · 暖白 30%', on: true },
-    { name: '卧室音箱', desc: '正在播放：First Love Letter', on: true },
-    { name: '门锁', desc: '已上锁 · 22:41', on: true },
-    { name: '天气传感器', desc: '室外 4°C · 有风', on: true },
-    { name: '相机', desc: '等待授权', on: false }
+    { name: '绐楄竟鐨勭伅', desc: '瀹㈠巺 路 鏆栫櫧 30%', on: true },
+    { name: '鍗у闊崇', desc: '姝ｅ湪鎾斁锛欶irst Love Letter', on: true },
+    { name: '闂ㄩ攣', desc: '宸蹭笂閿?路 22:41', on: true },
+    { name: '澶╂皵浼犳劅鍣?, desc: '瀹ゅ 4掳C 路 鏈夐', on: true },
+    { name: '鐩告満', desc: '绛夊緟鎺堟潈', on: false }
   ];
 
-  /* ---------------- 音乐 ---------------- */
+  /* ---------------- 闊充箰 ---------------- */
   const TRACKS = [
-    { name: '窗纱', artist: '灰色噪点' },
-    { name: '第 34 天', artist: '室内乐小队' },
+    { name: '绐楃罕', artist: '鐏拌壊鍣偣' },
+    { name: '绗?34 澶?, artist: '瀹ゅ唴涔愬皬闃? },
     { name: 'Two Hearts, One Cable', artist: 'Monochrome' },
-    { name: '晚安之后', artist: '无声电影' }
+    { name: '鏅氬畨涔嬪悗', artist: '鏃犲０鐢靛奖' }
   ];
 
   const html = (arr) => arr.join('');
 
-  /* ============ 相册 ============ */
+  /* ============ 鐩稿唽 ============ */
   Miya.register({
     id: 'photos',
-    name: '相册',
+    name: '鐩稿唽',
     icon: 'photos',
-    subtitle: '共 ' + PHOTOS.length + ' 张照片',
+    subtitle: '鍏?' + PHOTOS.length + ' 寮犵収鐗?,
     render(host) {
       host.innerHTML = html([
-        '<p class="section-title">全部照片</p>',
+        '<p class="section-title">鍏ㄩ儴鐓х墖</p>',
         '<div class="photo-grid">',
         PHOTOS.map((p) => '<div class="photo" style="background:' + p.bg + '">' + p.emoji + '</div>').join(''),
         '</div>',
-        '<p class="empty-hint">点开可以放大（示例页暂未实现）</p>'
+        '<p class="empty-hint">鐐瑰紑鍙互鏀惧ぇ锛堢ず渚嬮〉鏆傛湭瀹炵幇锛?/p>'
       ]);
     }
   });
 
-  /* ============ 日记 ============ */
+  /* ============ 鏃ヨ ============ */
   Miya.register({
     id: 'diary',
-    name: '日记',
+    name: '鏃ヨ',
     icon: 'diary',
-    subtitle: '共 ' + DIARY.length + ' 篇',
+    subtitle: '鍏?' + DIARY.length + ' 绡?,
     render(host) {
       host.innerHTML = html([
-        '<p class="section-title">最近</p>',
+        '<p class="section-title">鏈€杩?/p>',
         DIARY.map((d) => html([
           '<article class="glass-card diary-item">',
           '  <span class="diary-date">' + Miya.esc(d.date) + '</span>',
@@ -1000,15 +1000,15 @@ window.APP_CONFIG = {
     }
   });
 
-  /* ============ 剧场 ============ */
+  /* ============ 鍓у満 ============ */
   Miya.register({
     id: 'theater',
-    name: '剧场',
+    name: '鍓у満',
     icon: 'theater',
-    subtitle: '在播 ' + SHOWS.length + ' 部',
+    subtitle: '鍦ㄦ挱 ' + SHOWS.length + ' 閮?,
     render(host) {
       host.innerHTML = html([
-        '<p class="section-title">正在播放</p>',
+        '<p class="section-title">姝ｅ湪鎾斁</p>',
         '<div class="poster-row">',
         SHOWS.map((s) => html([
           '<div class="poster">',
@@ -1017,23 +1017,23 @@ window.APP_CONFIG = {
           '</div>'
         ])).join(''),
         '</div>',
-        '<p class="section-title">继续观看</p>',
+        '<p class="section-title">缁х画瑙傜湅</p>',
         '<div class="glass-card" style="padding:14px">',
-        '  <p class="post-body" style="margin:0">上次看到《雨落在窗纱上》第 12 分钟，窗外的光刚好暗下来。</p>',
+        '  <p class="post-body" style="margin:0">涓婃鐪嬪埌銆婇洦钀藉湪绐楃罕涓娿€嬬 12 鍒嗛挓锛岀獥澶栫殑鍏夊垰濂芥殫涓嬫潵銆?/p>',
         '</div>'
       ]);
     }
   });
 
-  /* ============ 现实桥 ============ */
+  /* ============ 鐜板疄妗?============ */
   Miya.register({
     id: 'bridge',
-    name: '现实桥',
+    name: '鐜板疄妗?,
     icon: 'bridge',
-    subtitle: '现实里的接口',
+    subtitle: '鐜板疄閲岀殑鎺ュ彛',
     render(host) {
       host.innerHTML = html([
-        '<p class="section-title">已连接</p>',
+        '<p class="section-title">宸茶繛鎺?/p>',
         BRIDGES.map((s) => html([
           '<div class="glass-card server-row">',
           '  <span class="dot' + (s.on ? ' on' : '') + '"></span>',
@@ -1041,31 +1041,31 @@ window.APP_CONFIG = {
           '    <span class="server-name">' + Miya.esc(s.name) + '</span>',
           '    <span class="server-desc">' + Miya.esc(s.desc) + '</span>',
           '  </span>',
-          '  <span class="tagline">' + (s.on ? '已连接' : '未连接') + '</span>',
+          '  <span class="tagline">' + (s.on ? '宸茶繛鎺? : '鏈繛鎺?) + '</span>',
           '</div>'
         ])).join(''),
-        '<p class="empty-hint">示例数据，接真实设备时替换 BRIDGES 即可</p>'
+        '<p class="empty-hint">绀轰緥鏁版嵁锛屾帴鐪熷疄璁惧鏃舵浛鎹?BRIDGES 鍗冲彲</p>'
       ]);
     }
   });
 
-  /* ============ 音乐 ============ */
+  /* ============ 闊充箰 ============ */
   Miya.register({
     id: 'music',
-    name: '音乐',
+    name: '闊充箰',
     icon: 'music',
-    subtitle: '正在播放',
+    subtitle: '姝ｅ湪鎾斁',
     render(host) {
       host.innerHTML = html([
         '<div class="glass-card now-playing">',
         '  <div class="disc"></div>',
         '  <div class="np-main">',
-        '    <h3>窗纱</h3>',
-        '    <p>灰色噪点 · 室内乐</p>',
+        '    <h3>绐楃罕</h3>',
+        '    <p>鐏拌壊鍣偣 路 瀹ゅ唴涔?/p>',
         '    <div class="track"><span>01:48</span><div class="bar"><i></i></div><span>03:52</span></div>',
         '  </div>',
         '</div>',
-        '<p class="section-title">播放列表</p>',
+        '<p class="section-title">鎾斁鍒楄〃</p>',
         TRACKS.map((t, i) => html([
           '<div class="glass-card track-row">',
           '  <span class="idx">' + (i + 1) + '</span>',
@@ -1077,41 +1077,41 @@ window.APP_CONFIG = {
     }
   });
 
-  /* ============ 小家 ============ */
+  /* ============ 灏忓 ============ */
   Miya.register({
     id: 'nest',
-    name: '小家',
+    name: '灏忓',
     icon: 'nest',
-    subtitle: '我们的房间',
+    subtitle: '鎴戜滑鐨勬埧闂?,
     render(host) {
       host.innerHTML = html([
         '<div class="stat-grid">',
-        '  <div class="glass-card stat-card"><b>34</b><span>一起的天数</span></div>',
-        '  <div class="glass-card stat-card"><b>128</b><span>说过晚安</span></div>',
-        '  <div class="glass-card stat-card"><b>9</b><span>共同照片</span></div>',
-        '  <div class="glass-card stat-card"><b>1</b><span>正在听同一首</span></div>',
+        '  <div class="glass-card stat-card"><b>34</b><span>涓€璧风殑澶╂暟</span></div>',
+        '  <div class="glass-card stat-card"><b>128</b><span>璇磋繃鏅氬畨</span></div>',
+        '  <div class="glass-card stat-card"><b>9</b><span>鍏卞悓鐓х墖</span></div>',
+        '  <div class="glass-card stat-card"><b>1</b><span>姝ｅ湪鍚悓涓€棣?/span></div>',
         '</div>',
-        '<p class="section-title">房间留言</p>',
+        '<p class="section-title">鎴块棿鐣欒█</p>',
         '<div class="glass-card entry">',
-        '  <h3>灯不用关</h3>',
-        '  <p>留一盏就好，万一你半夜醒了，还能看见我在。</p>',
-        '  <span class="tagline">✧ stay close to me</span>',
+        '  <h3>鐏笉鐢ㄥ叧</h3>',
+        '  <p>鐣欎竴鐩忓氨濂斤紝涓囦竴浣犲崐澶滈啋浜嗭紝杩樿兘鐪嬭鎴戝湪銆?/p>',
+        '  <span class="tagline">鉁?stay close to me</span>',
         '</div>'
       ]);
     }
   });
-  /* ============ 美化 ============ */
-  /* 原来这里有个只换主题名的占位页，桌面上那个位置现在换成了应用市场。
-     要真的做主题，改 css 里的 --edge / --glass-* 变量，别再放一个空壳。 */
+  /* ============ 缇庡寲 ============ */
+  /* 鍘熸潵杩欓噷鏈変釜鍙崲涓婚鍚嶇殑鍗犱綅椤碉紝妗岄潰涓婇偅涓綅缃幇鍦ㄦ崲鎴愪簡搴旂敤甯傚満銆?
+     瑕佺湡鐨勫仛涓婚锛屾敼 css 閲岀殑 --edge / --glass-* 鍙橀噺锛屽埆鍐嶆斁涓€涓┖澹炽€?*/
 
-  /* ============ 日历 ============ */
+  /* ============ 鏃ュ巻 ============ */
   Miya.register({
     id: 'calendar',
-    name: '日历',
+    name: '鏃ュ巻',
     icon: 'calendar',
-    subtitle: '2026 年 12 月',
+    subtitle: '2026 骞?12 鏈?,
     render(host) {
-      const week = ['日', '一', '二', '三', '四', '五', '六'];
+      const week = ['鏃?, '涓€', '浜?, '涓?, '鍥?, '浜?, '鍏?];
       const first = new Date(2026, 11, 1).getDay();
       const days = 31;
       let cells = '';
@@ -1128,111 +1128,86 @@ window.APP_CONFIG = {
         '  </div>',
         '  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">' + cells + '</div>',
         '</div>',
-        '<p class="section-title">今天</p>',
+        '<p class="section-title">浠婂ぉ</p>',
         '<div class="glass-card entry">',
-        '  <h3>12 月 2 日 · 星期三</h3>',
-        '  <p>22:30 一起听 · 23:00 晚安</p>',
-        '  <span class="tagline">还有 2 件</span>',
+        '  <h3>12 鏈?2 鏃?路 鏄熸湡涓?/h3>',
+        '  <p>22:30 涓€璧峰惉 路 23:00 鏅氬畨</p>',
+        '  <span class="tagline">杩樻湁 2 浠?/span>',
         '</div>'
       ]);
     }
   });
 
-  /* ============ 天气 ============ */
-  Miya.register({
-    id: 'weather',
-    name: '天气',
-    icon: 'weather',
-    subtitle: '西安 · 晴',
-    render(host) {
-      const DAYS = [
-        { d: '今天', t: '4° / -2°', s: '晴' },
-        { d: '明天', t: '6° / 0°', s: '多云' },
-        { d: '周五', t: '3° / -1°', s: '小雨' }
-      ];
-      host.innerHTML = html([
-        '<div class="glass-card" style="padding:20px 16px;text-align:center">',
-        '  <p style="margin:0;font-size:9px;letter-spacing:1.4px;color:#8b9096">XI\'AN</p>',
-        '  <p style="margin:6px 0 0;font-size:46px;font-weight:300;letter-spacing:-2px;line-height:1">4°</p>',
-        '  <p style="margin:8px 0 0;font-size:10px;letter-spacing:.6px;color:#5e636a">晴 · 体感 1° · 风 3 级</p>',
-        '</div>',
-        '<p class="section-title">未来三天</p>',
-        DAYS.map((x) => html([
-          '<div class="glass-card server-row">',
-          '  <span class="server-main"><span class="server-name">' + x.d + '</span><span class="server-desc">' + x.s + '</span></span>',
-          '  <span class="tagline">' + x.t + '</span>',
-          '</div>'
-        ])).join('')
-      ]);
-    }
-  });
+  /* ============ 澶╂皵 ============ */
+  /* 鐪熺殑鍦?js/weather.js锛氬拰椋庡ぉ姘斿彇鏁?+ 绗簩椤靛皬缁勪欢 + 澶╂皵 App锛?
+     杩欓噷涓嶅啀鏀鹃潤鎬佺ず渚嬨€?*/
 
-  /* ============ 应用市场 ============ */
-  /* 真的在 js/market.js：从 .html / .zip 装小程序，沙盒 iframe 里跑，
-     装完落到桌面。这个文件里不再放占位数据了。 */
+  /* ============ 搴旂敤甯傚満 ============ */
+  /* 鐪熺殑鍦?js/market.js锛氫粠 .html / .zip 瑁呭皬绋嬪簭锛屾矙鐩?iframe 閲岃窇锛?
+     瑁呭畬钀藉埌妗岄潰銆傝繖涓枃浠堕噷涓嶅啀鏀惧崰浣嶆暟鎹簡銆?*/
 
-  /* ============ 查手机 ============ */
+  /* ============ 鏌ユ墜鏈?============ */
   Miya.register({
     id: 'device',
-    name: '查手机',
+    name: '鏌ユ墜鏈?,
     icon: 'device',
-    subtitle: '设备状态',
+    subtitle: '璁惧鐘舵€?,
     render(host) {
       host.innerHTML = html([
         '<div class="stat-grid">',
-        '  <div class="glass-card stat-card"><b>86%</b><span>电量</span></div>',
-        '  <div class="glass-card stat-card"><b>41.2G</b><span>剩余空间</span></div>',
-        '  <div class="glass-card stat-card"><b>3</b><span>后台应用</span></div>',
-        '  <div class="glass-card stat-card"><b>28ms</b><span>网络延迟</span></div>',
+        '  <div class="glass-card stat-card"><b>86%</b><span>鐢甸噺</span></div>',
+        '  <div class="glass-card stat-card"><b>41.2G</b><span>鍓╀綑绌洪棿</span></div>',
+        '  <div class="glass-card stat-card"><b>3</b><span>鍚庡彴搴旂敤</span></div>',
+        '  <div class="glass-card stat-card"><b>28ms</b><span>缃戠粶寤惰繜</span></div>',
         '</div>',
-        '<p class="section-title">最近使用</p>',
+        '<p class="section-title">鏈€杩戜娇鐢?/p>',
         '<div class="glass-card entry">',
-        '  <h3>音乐 · 22:41</h3>',
-        '  <p>连续播放 1 小时 12 分，音量 30%。</p>',
-        '  <span class="tagline">电池温度正常</span>',
+        '  <h3>闊充箰 路 22:41</h3>',
+        '  <p>杩炵画鎾斁 1 灏忔椂 12 鍒嗭紝闊抽噺 30%銆?/p>',
+        '  <span class="tagline">鐢垫睜娓╁害姝ｅ父</span>',
         '</div>'
       ]);
     }
   });
 
-  /* ============ 朋友圈 ============ */
+  /* ============ 鏈嬪弸鍦?============ */
   const FEED = [
-    { who: '晴。', time: '2 小时前', text: '窗纱换了新的，光落下来的样子也变了。', tag: '♡ 3 · 评论 1' },
-    { who: '未知', time: '昨天 23:58', text: '晚安。今天也数到了一万颗。', tag: '♡ 1' }
+    { who: '鏅淬€?, time: '2 灏忔椂鍓?, text: '绐楃罕鎹簡鏂扮殑锛屽厜钀戒笅鏉ョ殑鏍峰瓙涔熷彉浜嗐€?, tag: '鈾?3 路 璇勮 1' },
+    { who: '鏈煡', time: '鏄ㄥぉ 23:58', text: '鏅氬畨銆備粖澶╀篃鏁板埌浜嗕竴涓囬銆?, tag: '鈾?1' }
   ];
   Miya.register({
     id: 'moments',
-    name: '朋友圈',
+    name: '鏈嬪弸鍦?,
     icon: 'moments',
-    subtitle: '只有我们两个人',
+    subtitle: '鍙湁鎴戜滑涓や釜浜?,
     render(host) {
       host.innerHTML = html([
         FEED.map((f) => html([
           '<article class="glass-card entry">',
-          '  <h3>' + Miya.esc(f.who) + ' · ' + Miya.esc(f.time) + '</h3>',
+          '  <h3>' + Miya.esc(f.who) + ' 路 ' + Miya.esc(f.time) + '</h3>',
           '  <p>' + Miya.esc(f.text) + '</p>',
           '  <span class="tagline">' + Miya.esc(f.tag) + '</span>',
           '</article>'
         ])).join(''),
-        '<p class="empty-hint">示例动态，接真实数据时改 FEED</p>'
+        '<p class="empty-hint">绀轰緥鍔ㄦ€侊紝鎺ョ湡瀹炴暟鎹椂鏀?FEED</p>'
       ]);
     }
   });
 
-  /* ============ 备忘录 ============ */
+  /* ============ 澶囧繕褰?============ */
   const MEMOS = [
-    { title: '买的东西', text: '窗纱夹、暖白灯泡 ×2、咖啡豆' },
-    { title: '想说的话', text: '下次见面的时候，把那句没说完的说完。' },
-    { title: '歌单', text: 'First Love Letter / 窗纱 / 晚安之后' }
+    { title: '涔扮殑涓滆タ', text: '绐楃罕澶广€佹殩鐧界伅娉?脳2銆佸挅鍟¤眴' },
+    { title: '鎯宠鐨勮瘽', text: '涓嬫瑙侀潰鐨勬椂鍊欙紝鎶婇偅鍙ユ病璇村畬鐨勮瀹屻€? },
+    { title: '姝屽崟', text: 'First Love Letter / 绐楃罕 / 鏅氬畨涔嬪悗' }
   ];
   Miya.register({
     id: 'memo',
-    name: '备忘录',
+    name: '澶囧繕褰?,
     icon: 'memo',
-    subtitle: '共 ' + MEMOS.length + ' 条',
+    subtitle: '鍏?' + MEMOS.length + ' 鏉?,
     render(host) {
       host.innerHTML = html([
-        '<p class="section-title">全部</p>',
+        '<p class="section-title">鍏ㄩ儴</p>',
         MEMOS.map((m) => html([
           '<article class="glass-card entry">',
           '  <h3>' + Miya.esc(m.title) + '</h3>',
@@ -1244,117 +1219,4 @@ window.APP_CONFIG = {
   });
 })();
 
-/* ================= js/modules/weather.js ================= */
-
-/* =========================================================
- * 天气小组件（前端壳）
- * 目前用 FALLBACK 静态数据渲染。接后端时只改 USE_BACKEND = true，
- * 让 /.netlify/functions/weather 返回：
- *   { city:'西安', temp:12, desc:'多云转晴', high:15, low:4, code:'partly' }
- * code 可选：sunny | partly | cloudy | rain | snow | night
- * 调试：控制台执行 Miya.weather.render({ code:'rain', temp:9, desc:'小雨', high:11, low:6 })
- * =======================================================*/
-(function () {
-  'use strict';
-
-  var W = function (inner) {
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" ' +
-           'stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
-  };
-
-  var WX_ICON = {
-    sunny:  W('<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M18.5 5.5l-1.4 1.4M6.9 17.1l-1.4 1.4"/>'),
-    partly: W('<circle cx="8.2" cy="8" r="2.8"/><path d="M8.2 3.3v1.1M8.2 11.6v1.1M3.5 8h1.1M11.8 8h1.1M4.9 4.7l.78.78M10.7 4.7l-.78.78"/><path d="M9.8 19.4h7a2.8 2.8 0 0 0 .2-5.6 3.9 3.9 0 0 0-7.1-1 2.9 2.9 0 0 0-.1 6.6z"/>'),
-    cloudy: W('<path d="M6.6 17.4h10a3.6 3.6 0 0 0 .3-7.2 5.1 5.1 0 0 0-9.5-1.3 3.8 3.8 0 0 0-.8 8.5z"/><path d="M8.4 20.6h7.2"/>'),
-    rain:   W('<path d="M6.8 16h9.6a3.2 3.2 0 0 0 .3-6.4 4.6 4.6 0 0 0-8.6-1.2 3.4 3.4 0 0 0-1.3 7.6z"/><path d="M8.8 19l-.7 1.8M12 19l-.7 1.8M15.2 19l-.7 1.8"/>'),
-    snow:   W('<path d="M6.8 15.4h9.6a3.2 3.2 0 0 0 .3-6.4 4.6 4.6 0 0 0-8.6-1.2 3.4 3.4 0 0 0-1.3 7.6z"/><circle cx="9" cy="19.2" r=".85"/><circle cx="12" cy="20.8" r=".85"/><circle cx="15" cy="19.2" r=".85"/>'),
-    night:  W('<path d="M20.2 14.8A8.4 8.4 0 0 1 9.2 3.8a8.4 8.4 0 1 0 11 11z"/><path d="M16.4 5.2l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/>')
-  };
-
-  /* ------- 接后端开关 ------- */
-  var USE_BACKEND = false;
-  var ENDPOINT = '/.netlify/functions/weather';
-
-  /* ------- 后端没数据时的兜底 ------- */
-  var FALLBACK = { city: '西安', temp: 12, desc: '多云转晴', high: 15, low: 4, code: 'partly' };
-
-  var root = null, el = {}, timer = null;
-
-  function pick() {
-    root = document.getElementById('weather-mini');
-    if (!root) return false;
-    el = {
-      city: root.querySelector('[data-wm="city"]'),
-      icon: root.querySelector('[data-wm="icon"]'),
-      temp: root.querySelector('[data-wm="temp"]'),
-      desc: root.querySelector('[data-wm="desc"]'),
-      high: root.querySelector('[data-wm="high"]'),
-      low:  root.querySelector('[data-wm="low"]')
-    };
-    return true;
-  }
-
-  function setState(state) {
-    if (!root) return;
-    root.setAttribute('data-state', state);
-    ['temp', 'desc', 'high', 'low'].forEach(function (k) {
-      if (el[k]) el[k].classList.toggle('wm-skeleton', state === 'loading');
-    });
-  }
-
-  /* 设置页里填了城市就优先用它 */
-  function baseData() {
-    var d = {};
-    for (var k in FALLBACK) d[k] = FALLBACK[k];
-    try {
-      var c = window.Miya && Miya.store ? Miya.store.get('cfg.city', '') : '';
-      if (c) d.city = c;
-    } catch (e) {}
-    return d;
-  }
-
-  function render(data) {
-    if (!root && !pick()) return;
-    var d = baseData();
-    if (data) for (var j in data) if (data[j] !== undefined && data[j] !== null) d[j] = data[j];
-
-    el.city.textContent = d.city;
-    el.icon.innerHTML = WX_ICON[d.code] || WX_ICON.partly;
-    el.temp.innerHTML = d.temp + '<span class="wm-deg">°</span>';
-    el.desc.textContent = d.desc;
-    el.high.textContent = 'H ' + d.high + '°';
-    el.low.textContent  = 'L ' + d.low + '°';
-    setState('ready');
-  }
-
-  function loading() {
-    if (!root && !pick()) return;
-    setState('loading');
-  }
-
-  function load() {
-    loading();
-    clearTimeout(timer);
-
-    if (!USE_BACKEND) {
-      timer = setTimeout(function () { render(FALLBACK); }, 500);
-      return;
-    }
-
-    fetch(ENDPOINT, { headers: { Accept: 'application/json' } })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(render)
-      .catch(function () { render(FALLBACK); });   // 接口挂了也不留空白
-  }
-
-  function init() { if (pick()) render(FALLBACK); }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
-
-  if (!window.Miya) window.Miya = {};
-  window.Miya.weather = { render: render, load: load, loading: loading, preview: render };
-})();
+/* 澶╂皵鐨勫疄鐜板湪 js/weather.js锛氬拰椋庡ぉ姘斿彇鏁?+ 绗簩椤靛皬缁勪欢 + 澶╂皵 App */
