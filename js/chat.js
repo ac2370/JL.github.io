@@ -24,10 +24,12 @@
 
   async function askAI(messages, opts) {
     try {
+      /* api 只带「设置 → 对话模型」里填过的那套；没填就是空对象，后端回落环境变量 */
+      const api = (window.Miya && Miya.api) ? Miya.api.get('chat') : {};
       const res = await fetch(AI_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({ messages: messages }, opts || {}))
+        body: JSON.stringify(Object.assign({ messages: messages, api: api }, opts || {}))
       });
       const data = await res.json().catch(() => null);
       if (data && data.error) return { error: data.error, message: data.message || '' };
