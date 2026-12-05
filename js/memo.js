@@ -658,6 +658,12 @@
   }
 
   function dialogueOf(c) {
+    /* 日记那边有更完整的取法：从最近往前捞够一整天，聊得多也不会漏 */
+    if (Miya.Diary && Miya.Diary.thread) {
+      var th = Miya.Diary.thread(c.id, { maxChars: 9000 });
+      if (th && th.text) return th.text;
+    }
+
     var msgs = (c.messages || []).filter(function (m) {
       return m.type === 'text' && m.text && !m.retracted;
     }).slice(-40);
@@ -676,7 +682,7 @@
 
     var dlg = dialogueOf(c);
     if (!dlg || dlg.split('\n').length < 2) {
-      Miya.toast('这段对话还没聊几句，整理不出东西');
+      Miya.toast('这段对话还没聊几句，写不出东西');
       return;
     }
 
@@ -1025,9 +1031,11 @@
   function syncShell() {
     var shell = document.getElementById('app-view-container');
     if (!shell) return;
-    var on = !!shell.querySelector('.mm-app');
-    shell.classList.toggle('is-full', on);
-    shell.classList.toggle('is-memo', on);
+    /* 日记 / 备忘录 / 剧场 共用一套全屏外壳，谁在里面就都算全屏 */
+    var app = shell.querySelector('.dy-app, .mm-app, .th-app');
+    var host = app ? app.parentElement : null;
+    shell.classList.toggle('is-full', !!host);
+    shell.classList.toggle('is-memo', !!shell.querySelector('.mm-app'));
   }
 
   var watched = false;
@@ -1075,6 +1083,8 @@
     open: function () { Miya.openApp('memo'); },
     count: function () { return alive().filter(function (n) { return !n.archived; }).length; },
     hints: hints,
-    refresh: function () { return loadAll().then(renderNoteCard); }
+    refresh: function () { return loadAll().then(renderNoteCard); },
+    /* 让某个角色根据他自己的记忆和最近的对话写一页备忘 */
+    sync: function (charId) { return Promise.resolve(runSync(charId)); }
   };
 })();
