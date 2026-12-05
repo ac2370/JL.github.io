@@ -25,6 +25,7 @@
     main: { title: '设置', sub: 'SETTINGS' },
     identity: { title: '我的身份', sub: '你在这台手机里是谁' },
     general: { title: '通用', sub: '时钟与桌面' },
+    weather: { title: '天气', sub: '和风天气' },
     chat: { title: '聊天', sub: '显示与上下文' },
     look: { title: '外观', sub: '桌面壁纸' },
     chatApi: { title: '对话模型', sub: '地址 · 密钥 · 模型' },
@@ -114,8 +115,9 @@
   }
 
   const CFG = {
-    weatherKey: { name: '和风天气 Key', desc: '接入后，天气小组件读真实数据', ph: '粘贴 API Key' },
-    city: { name: '当前城市', desc: '天气与日历按这个城市', ph: '西安' }
+    weatherKey: { name: '和风天气 Key', desc: '和风天气控制台 → 项目管理 → 新建项目后拿到的 Key', ph: '粘贴 API Key' },
+    weatherHost: { name: '接口 Host', desc: '新版和风要填专属 Host（形如 abc1234xyz.re.qweatherapi.com）；旧版留空', ph: '留空用 devapi.qweather.com' },
+    city: { name: '当前城市', desc: '天气按这个城市取，写中文名或 LocationID 都行', ph: '西安' }
   };
 
   function fieldHTML(key) {
@@ -147,6 +149,8 @@
     const chatVal = chatCfg.model || (Miya.api.ready('chat') ? '已连接' : '服务端');
     const imgVal = imgCfg.model || (Miya.api.ready('image') ? '已连接' : '未配置');
     const voiceVal = voiceCfg.model || (Miya.api.ready('voice') ? '已连接' : '未配置');
+    const wxCfg = Miya.store.get('cfg.weatherKey', '') || '';
+    const wxVal = wxCfg ? (Miya.store.get('cfg.city', '') || '已接入') : '未接入';
 
     return [
       '<p class="st-group">我</p>',
@@ -162,6 +166,7 @@
       item('chat', 'chat', '聊天与显示', '逐字 · 状态 · 思维链 · 上下文',
         (s.historyChars || 3200) + ' 字'),
       item('look', 'photos', '外观', '桌面壁纸', s.wall ? '已设置' : '默认'),
+      item('weather', 'weather', '天气', '和风天气 · 城市', wxVal),
       '</div>',
 
       '<p class="st-group">接口</p>',
@@ -315,14 +320,38 @@
       row('showNotices', '显示消息胶囊', '桌面中部的两条通知', s.showNotices !== false),
       row('opaque', '降低透明度', '关掉毛玻璃，减少渲染开销', !!s.opaque),
       '</div>',
-      '<p class="st-note">低配设备关掉毛玻璃会顺一些，壁纸也会更清楚。</p>',
+      '<p class="st-note">低配设备关掉毛玻璃会顺一些，壁纸也会更清楚。</p>'
+    ].join('');
+  }
 
-      '<p class="st-group">天气</p>',
+  /* ---------------- 天气 ---------------- */
+  function weatherHTML() {
+    const w = Miya.weather;
+    const d = (w && w.get) ? w.get() : null;
+    const err = (w && w.error) ? w.error() : '';
+
+    const now = d
+      ? '<div class="st-wx-line"><b>' + esc(d.city) + ' · ' + esc(d.desc || '') + ' ' +
+        (d.temp == null ? '--' : d.temp) + '°</b>' +
+        '<span>' + (d.low == null ? '' : '今天 ' + d.low + '°~' + d.high + '°') +
+        (d.obs ? ' · ' + esc(d.obs) + ' 更新' : '') + '</span></div>'
+      : '<div class="st-wx-line"><b>' + esc(err || '还没有数据') + '</b><span>' +
+        (err ? '检查一下 Key 和城市' : '填好上面三项，回来点下面的按钮') + '</span></div>';
+
+    return [
+      '<button class="st-crumb" type="button" data-back>' + SVG('back') + '<span>设置</span></button>',
       '<div class="st-card">',
       fieldHTML('weatherKey'),
+      fieldHTML('weatherHost'),
       fieldHTML('city'),
       '</div>',
-      '<p class="st-note">留空时天气组件显示内置示例，不影响其他功能。</p>'
+      '<p class="st-note">在 dev.qweather.com 注册，新建项目就能拿到 Key。新版控制台会给你一个专属 Host，一起填进来；旧版留空走默认。Key 存在本机，不上传。</p>',
+      '<p class="st-group">现在的数据</p>',
+      '<div class="st-card">',
+      now,
+      '<button class="st-btn st-btn-wide" type="button" data-wxrefresh>重新取一次</button>',
+      '</div>',
+      '<p class="st-note">取到的天气会同时用在第二页的小组件、「天气」App，以及聊天时角色对你那边天气的了解。</p>'
     ].join('');
   }
 
@@ -672,6 +701,7 @@
   const CONTENT = {
     identity: identityHTML,
     general: generalHTML,
+    weather: weatherHTML,
     chat: chatHTML,
     look: lookHTML,
     chatApi: chatApiHTML,
@@ -1072,6 +1102,19 @@
       const back = e.target.closest('[data-back]');
       if (back) { go('main'); return; }
 
+      /* 天气：手动重取一次 */
+      const wxBtn = e.target.closest('[data-wxrefresh]');
+      if (wxBtn) {
+        if (!Miya.weather || !Miya.weather.refresh) return;
+        wxBtn.disabled = true;
+        wxBtn.textContent = '正在取…';
+        Miya.weather.refresh().then(() => {
+          paint(true);
+          Miya.toast(Miya.weather.get() ? '取到了' : '没取到，看上面那行的提示');
+        });
+        return;
+      }
+
       /* 身份：性别 / 移除头像 / 清空 */
       const sexBtn = e.target.closest('[data-idsex]');
       if (sexBtn) {
@@ -1353,7 +1396,13 @@
             pill.textContent = v ? '已填' : '未填';
             pill.classList.toggle('on', !!v);
           }
-          if (key === 'city' && Miya.weather) Miya.weather.render();
+          if (key === 'city' || key === 'weatherKey' || key === 'weatherHost') {
+            /* 配置改了就把天气重新拉一遍：城市换了要重画，Key 换了要重取 */
+            if (Miya.weather) {
+              if (Miya.weather.render) Miya.weather.render();
+              if (Miya.weather.refresh) Miya.weather.refresh();
+            }
+          }
         }, 400);
       }
     };
