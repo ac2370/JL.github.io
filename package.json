@@ -1,0 +1,9 @@
+{
+  "name": "ai-phone",
+  "private": true,
+  "description": "小手机：静态前端 + Netlify Functions",
+  "dependencies": {
+    "@netlify/blobs": "^9.0.0",
+    "web-push": "^3.6.7"
+  }
+}
