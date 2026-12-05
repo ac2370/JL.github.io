@@ -688,7 +688,8 @@
     menu: false,
     err: '',
     enterAt: 0,       /* 进这个 App 的时间，用来算她「看」了多久 */
-    peekTs: 0         /* 本次生成对应的那条记录 */
+    peekTs: 0,        /* 本次生成对应的那条记录 */
+    shooting: null    /* 正在显影的相册条目下标 */
   };
   var hostEl = null;
   var bootCid = '';
@@ -851,7 +852,7 @@
   }
 
   /* 单个 App */
-  function blockHTML(b, kind) {
+  function blockHTML(b, kind, idx) {
     if (kind === 'chat') {
       var ch = String(b.title || '?').slice(0, 1);
       return [
@@ -865,11 +866,16 @@
       ].join('');
     }
     if (kind === 'grid') {
+      var shooting = S.shooting != null && S.shooting === idx;
+      var cap = b.img ? (b.body || b.sub || '') : (shooting ? '在显影…' : (b.body || b.sub || ''));
       return [
-        '<div class="dv-tile">',
-        '  <span class="dv-tileph">' + IC.a_photos + '</span>',
+        '<div class="dv-tile' + (b.img ? ' has-img' : '') + (shooting ? ' is-wait' : '') + '"' +
+          (b.img ? '' : ' data-dvshoot="' + idx + '"') + '>',
+        b.img
+          ? '  <span class="dv-tileph is-img"><img src="' + esc(b.img) + '" alt=""></span>'
+          : '  <span class="dv-tileph">' + IC.a_photos + '</span>',
         '  <b>' + esc(b.title || '') + '</b>',
-        '  <i>' + esc(b.body || b.sub || '') + '</i>',
+        '  <i>' + esc(cap) + '</i>',
         '</div>'
       ].join('');
     }
@@ -910,7 +916,11 @@
       ].join('');
     }
     if (kind === 'grid') {
-      return '<div class="dv-tiles">' + blocks.map(function (b) { return blockHTML(b, 'grid'); }).join('') + '</div>';
+      var anyBlank = blocks.some(function (b) { return !b.img; });
+      return (anyBlank
+        ? '<p class="dv-tip">点一张还没显影的，按 TA 的样子把它拍出来</p>'
+        : '') +
+        '<div class="dv-tiles">' + blocks.map(function (b, i) { return blockHTML(b, 'grid', i); }).join('') + '</div>';
     }
     if (kind === 'chat') {
       return '<div class="dv-msgs">' + blocks.map(function (b) { return blockHTML(b, 'chat'); }).join('') + '</div>';
@@ -1110,6 +1120,52 @@
     paint();
   }
 
+  /* 相册里的一张：按 TA 的画像把照片「显影」出来，存回这一页的存档 */
+  function shootTile(idx) {
+    if (S.shooting != null) return;
+    if (!window.Miya || !Miya.Face) { Miya.toast('画像模块还没加载'); return; }
+    if (!Miya.api.ready('image')) { Miya.toast('先去「设置 → 生图模型」里填接口'); return; }
+
+    var snap = getSnap(S.cid, S.app);
+    var blocks = snap && Array.isArray(snap.blocks) ? snap.blocks : [];
+    var b = blocks[idx];
+    if (!b) return;
+
+    var c = charById(S.cid);
+    var cName = (c && (c.note || c.name)) || 'TA';
+
+    S.shooting = idx;
+    paint();
+
+    Miya.Face.make({
+      refs: [S.cid],
+      meKey: false,
+      otherKey: S.cid,
+      otherName: cName,
+      scene: '手机相册里的一张旧照片：' + (b.title || '') + '，' + (b.body || b.sub || '') +
+        '，是' + cName + '自己拿手机拍的',
+      size: '1024x1024',
+      log: function () {}
+    }).then(function (src) {
+      S.shooting = null;
+      var s2 = getSnap(S.cid, S.app) || snap || {};
+      var list = Array.isArray(s2.blocks) ? s2.blocks : [];
+      if (list[idx]) list[idx].img = src;
+      s2.blocks = list;
+      if (!s2.upAt) s2.upAt = Date.now();
+      setSnap(S.cid, S.app, s2);
+      paint();
+      /* 生成的图统一进相册 */
+      if (window.Miya.Photos) {
+        Miya.Photos.save(src, { name: b.title || '相册', kind: 'ai' }).catch(function () { });
+      }
+    }).catch(function (err) {
+      S.shooting = null;
+      paint();
+      Miya.toast(String((err && err.message) || err).slice(0, 40));
+    });
+  }
+
   function bind() {
     hostEl.addEventListener('click', function (e) {
       var t = e.target;
@@ -1140,6 +1196,10 @@
       }
       if ((el = t.closest('[data-dvapp]'))) {
         openApp(el.getAttribute('data-dvapp'));
+        return;
+      }
+      if ((el = t.closest('[data-dvshoot]'))) {
+        shootTile(parseInt(el.getAttribute('data-dvshoot'), 10));
         return;
       }
       if ((el = t.closest('[data-dvback]'))) {
