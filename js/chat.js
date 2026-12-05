@@ -761,6 +761,7 @@
     let pics = [];
     let text = '';
     let busy = false;
+    let aiBusy = false;
 
     host.className = 'app-page oq-host';
     host.innerHTML = [
@@ -795,8 +796,44 @@
       const adder = pics.length < 9
         ? '<button class="pub-add" type="button" data-pick aria-label="添加图片">' + imageIcon() + '<em>' + (pics.length ? '' : '图片') + '</em></button>'
         : '';
-      picsBox.innerHTML = cells + adder;
+      const aiBtn = pics.length < 9
+        ? '<button class="pub-ai' + (aiBusy ? ' is-wait' : '') + '" type="button" data-aigen' +
+          (aiBusy ? ' disabled' : '') + ' aria-label="AI 配图">' +
+          '<span>' + (aiBusy ? '···' : 'AI') + '</span><em>' + (aiBusy ? '在画' : '配图') + '</em></button>'
+        : '';
+      picsBox.innerHTML = cells + adder + aiBtn;
       sync();
+    }
+
+    /* 按上面写的文字让 AI 配一张图 */
+    function aiPic() {
+      if (aiBusy) return;
+      if (!Miya.Face) { Miya.toast('画像模块还没加载'); return; }
+      if (!Miya.api.ready('image')) { Miya.toast('先去设置 → 生图模型里填接口'); return; }
+      if (pics.length >= 9) { Miya.toast('最多 9 张'); return; }
+
+      aiBusy = true;
+      drawPics();
+      Miya.toast('正在配图…');
+
+      const t = text.trim();
+      Miya.Face.make({
+        refs: ['me'],
+        meKey: true,
+        scene: (t ? '照片拍的是：' + t : '一张生活里随手拍下的照片') +
+          '。像自己拿手机拍下来发朋友圈的那种，不摆拍',
+        log: () => {}
+      }).then((src) => {
+        aiBusy = false;
+        pics.push(src);
+        drawPics();
+        Miya.toast('配好了，可以删掉或再配一张');
+        if (Miya.Photos) Miya.Photos.save(src, { name: '朋友圈配图', kind: 'ai' }).catch(() => {});
+      }).catch((err) => {
+        aiBusy = false;
+        drawPics();
+        Miya.toast(String((err && err.message) || err).slice(0, 40));
+      });
     }
 
     ta.addEventListener('input', () => { text = ta.value; sync(); });
@@ -810,6 +847,7 @@
     picsBox.addEventListener('click', (e) => {
       const del = e.target.closest('[data-del]');
       if (del) { pics.splice(Number(del.dataset.del), 1); drawPics(); return; }
+      if (e.target.closest('[data-aigen]')) { aiPic(); return; }
       if (e.target.closest('[data-pick]')) file.click();
     });
 
@@ -2541,6 +2579,67 @@
     });
 
     /* ---------- 对方回复（发送文字/图片/语音都走这里） ---------- */
+    /* 聊天里张口要照片，就让 TA 拍一张发过来（不放按钮） */
+    let photoBusy = false;
+
+    function photoAsk(t) {
+      const list = (t && t.messages) || [];
+      for (let i = list.length - 1; i >= 0; i--) {
+        const m = list[i];
+        if (m.from !== 'me') continue;
+        if (m.type !== 'text' || m.ph) return '';
+        const s = String(m.text || '');
+        /* 得是「跟对方要照片」的口气，随口提一句不算 */
+        if (!/你|吗|吧|呢|？|\?|给我/.test(s)) return '';
+        const want = /(发|拍|来|给|想看|看看|有没有).{0,6}(照片|自拍|图|一张)/.test(s) ||
+          /(自拍|合照|合影)/.test(s) || /看看你/.test(s);
+        if (!want) return '';
+        const kind = /合照|合影|一起拍|一起照/.test(s) ? 'both'
+          : /拍我|拍一下我|拍张我|给我拍/.test(s) ? 'you'
+            : 'self';
+        return { idx: i, kind: kind };
+      }
+      return '';
+    }
+
+    function maybePhoto() {
+      if (photoBusy) return;
+      if (!Miya.Face || !Miya.api.ready('image')) return;
+      const t = findContact(load(), id);
+      if (!t) return;
+      const ask = photoAsk(t);
+      if (!ask) return;
+      if (!Miya.Face.has(id) && !Miya.Face.has('me')) return;
+
+      photoBusy = true;
+      /* 这条消息打过标记，别再出第二张 */
+      commit((tt) => { if (tt.messages[ask.idx]) tt.messages[ask.idx].ph = ask.kind; });
+      Miya.toast('TA 正在拍…');
+
+      const cName = t.note || t.name || 'TA';
+      Miya.Face.make({
+        refs: ask.kind === 'self' ? [id] : ['me', id],
+        meKey: ask.kind !== 'self',
+        otherKey: id,
+        meName: ME.name,
+        otherName: cName,
+        scene: Miya.Face.shut(ask.kind, { cName: cName, meName: ME.name }),
+        log: () => {}
+      }).then((src) => {
+        photoBusy = false;
+        commit((tt) => tt.messages.push({
+          from: 'them', type: 'image', img: src,
+          t: nowText(), ts: Date.now()
+        }));
+        if (Miya.Photos) {
+          Miya.Photos.save(src, { name: ask.kind === 'both' ? '合照' : '照片', kind: 'ai' }).catch(() => {});
+        }
+      }).catch((err) => {
+        photoBusy = false;
+        Miya.toast('照片没拍成：' + String((err && err.message) || err).slice(0, 30));
+      });
+    }
+
     async function requestReply() {
       if (sending) return;
       const t0 = findContact(load(), id);
@@ -2598,6 +2697,9 @@
 
       twOnce = optOn(t2, 'typewriter') ? { idx: t2.messages.length - 1, len: parsed.text.length } : null;
       renderLog();
+
+      /* 我要是张口要了照片，TA 说完话再看心情拍一张 */
+      maybePhoto();
     }
 
     let playing = null;
