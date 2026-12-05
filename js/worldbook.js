@@ -18,6 +18,12 @@
     at_depth: '按深度'
   };
 
+  const ROLE_LABEL = {
+    0: 'system（最稳，模型最听）',
+    1: 'user（当成对方的话）',
+    2: 'assistant（当成自己说的话）'
+  };
+
   const state = {
     tab: 'books',
     bookId: '',
@@ -81,6 +87,7 @@
       '<div class="wb-form">',
       '  <label><span>关键词（逗号分隔，命中任意一个就注入）</span>',
       '    <input type="text" data-f="key" value="' + esc(d.key) + '" placeholder="雨, 窗, 毛玻璃"></label>',
+      '  <label class="wb-check"><input type="checkbox" data-f="use_regex"' + (d.use_regex ? ' checked' : '') + '> 关键词按正则解释（不勾是纯文本包含）</label>',
       '  <label><span>备注（列表里显示的标题）</span>',
       '    <input type="text" data-f="comment" value="' + esc(d.comment) + '" placeholder="雨天的房间"></label>',
       '  <label><span>内容（会被塞进提示词）</span>',
@@ -93,6 +100,13 @@
       '    </select></label>',
       d.position === 'at_depth'
         ? '  <label><span>深度（0 = 紧贴最后一条消息）</span><input type="number" data-f="depth" min="0" max="20" value="' + (d.depth || 0) + '"></label>'
+        : '',
+      d.position === 'at_depth'
+        ? '  <label><span>以谁的身份插进去</span><select data-f="role">' +
+             [0, 1, 2].map((k) =>
+               '<option value="' + k + '"' + (Number(d.role || 0) === k ? ' selected' : '') + '>' + ROLE_LABEL[k] + '</option>'
+             ).join('') +
+          '    </select></label>'
         : '',
       '  <label class="wb-check"><input type="checkbox" data-f="constant"' + (d.constant ? ' checked' : '') + '> 常驻（不看关键词，每轮都注入）</label>',
       '  <label class="wb-check"><input type="checkbox" data-f="disable"' + (d.disable ? ' checked' : '') + '> 停用这条</label>',
@@ -170,9 +184,58 @@
     return cards + '<button class="wb-btn" type="button" data-newworld>+ 新世界</button>';
   }
 
+  /* ---------------- 排版 ---------------- */
+  /* 对应 float 的 prompt_order：决定 system 里各块的出现顺序与开关，
+     以及每次请求的采样参数和回包清理规则。 */
+  function layoutView() {
+    const p = W().loadPreset();
+    const names = {};
+    W().PIECES.forEach((x) => { names[x.id] = x.name; });
+
+    const rows = p.pieces.map((id, i) => {
+      const on = p.off.indexOf(id) < 0;
+      return [
+        '<div class="wb-prow">',
+        '  <span class="wb-pidx">' + (i + 1) + '</span>',
+        '  <span class="wb-pname">' + esc(names[id] || id) + '</span>',
+        '  <button class="wb-mini" type="button" data-up="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>',
+        '  <button class="wb-mini" type="button" data-down="' + i + '"' + (i === p.pieces.length - 1 ? ' disabled' : '') + '>↓</button>',
+        '  <label class="wb-sw"><input type="checkbox" data-poff="' + esc(id) + '"' + (on ? ' checked' : '') + '><i></i></label>',
+        '</div>'
+      ].join('');
+    }).join('');
+
+    const rx = p.regex.map((r) =>
+      '  <label class="wb-check"><input type="checkbox" data-rx="' + esc(r.id) + '"' + (r.on ? ' checked' : '') + '> ' + esc(r.name) + '</label>'
+    ).join('');
+
+    return [
+      '<p class="wb-title">system 里各块的顺序</p>',
+      '<div class="wb-plist">' + rows + '</div>',
+      '<p class="wb-hint">顺序就是拼进 system 的顺序。关掉某块，它整段不进提示词。</p>',
+
+      '<p class="wb-title">采样</p>',
+      '<div class="wb-form">',
+      '  <label><span>temperature（0.9 比较像人，1.1 以上容易飘）</span>',
+      '    <input type="number" data-p="temperature" min="0" max="2" step="0.05" value="' + p.temperature + '"></label>',
+      '  <label><span>max tokens（一条消息的长度上限）</span>',
+      '    <input type="number" data-p="maxTokens" min="80" max="2000" step="20" value="' + p.maxTokens + '"></label>',
+      '</div>',
+
+      '<p class="wb-title">回包清理</p>',
+      '<div class="wb-rx">' + rx + '</div>',
+      '<p class="wb-hint">模型容易带「林晚：」「（轻声）」「*低头*」这类壳子，这里在落库前删掉。</p>',
+
+      '<button class="wb-btn" type="button" data-preview>看现在的 system</button>',
+      '<pre class="wb-pre" id="wb-pre" hidden></pre>'
+    ].join('');
+  }
+
   /* ---------------- 入口 ---------------- */
   function paint(host) {
-    const body = state.draft ? entryView() : (state.tab === 'books' ? bookView() : worldView());
+    const body = state.draft
+      ? entryView()
+      : (state.tab === 'books' ? bookView() : state.tab === 'layout' ? layoutView() : worldView());
 
     host.innerHTML = [
       '<div class="wb-wrap">',
@@ -180,6 +243,7 @@
         '<div class="wb-tabs">',
         '  <button class="wb-tab' + (state.tab === 'books' ? ' is-on' : '') + '" type="button" data-tab="books">词条</button>',
         '  <button class="wb-tab' + (state.tab === 'worlds' ? ' is-on' : '') + '" type="button" data-tab="worlds">世界</button>',
+        '  <button class="wb-tab' + (state.tab === 'layout' ? ' is-on' : '') + '" type="button" data-tab="layout">排版</button>',
         '</div>'
       ].join(''),
       body,
@@ -240,7 +304,8 @@
     if (ne) ne.addEventListener('click', () => {
       state.draft = {
         isNew: true, key: '', comment: '', content: '',
-        position: 'after_char', depth: 4, constant: false, disable: false, probability: 100
+        position: 'after_char', use_regex: false, role: 0,
+        depth: 4, constant: false, disable: false, probability: 100
       };
       paint(host);
     });
@@ -288,6 +353,8 @@
           comment: d.comment || '',
           content: d.content || '',
           position: d.position || 'after_char',
+          use_regex: !!d.use_regex,
+          role: Number(d.role) || 0,
           depth: typeof d.depth === 'number' ? d.depth : 4,
           constant: !!d.constant,
           disable: !!d.disable,
@@ -313,6 +380,54 @@
       });
       return;
     }
+
+    /* 排版 */
+    const movePiece = (from, to) => {
+      const p = W().loadPreset();
+      if (to < 0 || to >= p.pieces.length) return;
+      const t = p.pieces[from];
+      p.pieces[from] = p.pieces[to];
+      p.pieces[to] = t;
+      W().savePreset(p);
+      paint(host);
+    };
+
+    qa('[data-up]').forEach((b) => b.addEventListener('click', () => movePiece(Number(b.dataset.up), Number(b.dataset.up) - 1)));
+    qa('[data-down]').forEach((b) => b.addEventListener('click', () => movePiece(Number(b.dataset.down), Number(b.dataset.down) + 1)));
+
+    qa('[data-poff]').forEach((el) => el.addEventListener('change', () => {
+      const p = W().loadPreset();
+      const id = el.dataset.poff;
+      p.off = p.off.filter((x) => x !== id);
+      if (!el.checked) p.off.push(id);
+      W().savePreset(p);
+    }));
+
+    qa('[data-p]').forEach((el) => el.addEventListener('change', () => {
+      const p = W().loadPreset();
+      p[el.dataset.p] = Number(el.value);
+      W().savePreset(p);
+      Miya.toast('已保存');
+    }));
+
+    qa('[data-rx]').forEach((el) => el.addEventListener('change', () => {
+      const p = W().loadPreset();
+      const r = p.regex.filter((x) => x.id === el.dataset.rx)[0];
+      if (r) r.on = el.checked;
+      W().savePreset(p);
+    }));
+
+    const pv = q('[data-preview]');
+    if (pv) pv.addEventListener('click', () => {
+      const pre = q('#wb-pre');
+      if (!pre) return;
+      if (!pre.hidden) { pre.hidden = true; return; }
+      const people = Miya.ChatPeek ? Miya.ChatPeek.list() : [];
+      const who = people[0] || { id: 'preview', name: '某人', persona: '（还没有联系人，这里用占位人设）', personality: '' };
+      const msgs = W().buildMessages(who, [{ role: 'user', content: '（预览用的一条消息）' }], '我');
+      pre.textContent = msgs.map((m) => '[' + m.role + ']\n' + m.content).join('\n\n──────────\n\n');
+      pre.hidden = false;
+    });
 
     /* 世界列表 */
     qa('[data-world]').forEach((c) => c.addEventListener('click', () => {
