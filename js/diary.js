@@ -956,10 +956,12 @@
   function syncShell() {
     var shell = document.getElementById('app-view-container');
     if (!shell) return;
-    /* 日记 / 备忘录 / 剧场 共用一套全屏外壳，谁在里面就都算全屏 */
+    /* 三个全屏 App 共用一套外壳：谁的页面自己标了 is-full，外壳才铺满。
+       这里统一查三种页面，是为了让三个模块不管谁最后跑，结论都一样。 */
     var app = shell.querySelector('.dy-app, .mm-app, .th-app');
     var host = app ? app.parentElement : null;
-    shell.classList.toggle('is-full', !!host);
+    var full = !!host && host.classList.contains('is-full');
+    shell.classList.toggle('is-full', full);
     shell.classList.toggle('is-diary', !!shell.querySelector('.dy-app'));
   }
 
