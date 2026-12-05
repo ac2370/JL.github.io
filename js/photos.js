@@ -1058,6 +1058,24 @@
     ]);
   }
 
+  /* 相册要接管整个外壳（去掉内边距、收起外壳标题栏）
+   不用 :has()，直接给容器挂 class，兼容性更稳 */
+  function syncShell() {
+    var shell = document.getElementById('app-view-container');
+    if (!shell) return;
+    shell.classList.toggle('is-photos', !!shell.querySelector('.ph-app'));
+  }
+
+  var shellWatched = false;
+  function watchShell() {
+    if (shellWatched) return;
+    var body = document.getElementById('app-view-body');
+    if (!body || !window.MutationObserver) return;
+    shellWatched = true;
+    new MutationObserver(syncShell).observe(body, { childList: true });
+    window.addEventListener('hashchange', function () { setTimeout(syncShell, 60); });
+  }
+
   /* ======================= 注册 ======================= */
   Miya.register({
     id: 'photos',
@@ -1065,6 +1083,7 @@
     icon: 'photos',
     subtitle: '本机照片',
     render: function (host) {
+      host.classList.add('ph-host');
       host.innerHTML =
         '<div class="ph-app">' +
           '<div class="ph-scroll" data-scroll><div class="ph-loading">正在打开相册…</div></div>' +
@@ -1097,6 +1116,9 @@
         paint();
         if (S.err) setTimeout(function () { Miya.toast('相册没打开：' + S.err); }, 300);
       });
+
+      watchShell();
+      syncShell();
     }
   });
 
