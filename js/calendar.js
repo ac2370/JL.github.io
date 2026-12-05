@@ -219,11 +219,17 @@
   }
 
   function rowHTML(it, day) {
+    var anniv = it.kind === 'anniv';
+    var tag = anniv
+      ? '<em class="cal-ai is-anniv">' + (it.show === false ? '纪念日 · 不上主屏' : '纪念日') + '</em>'
+      : (it.source === 'generated' ? '<em class="cal-ai">TA 排的</em>' : '');
     return [
-      '<button class="cal-row" type="button" data-edit="' + esc(it.id) + '" data-day="' + esc(day) + '">',
-      '  <span class="cal-row-time"><b>' + esc(hhmmOf(it.start)) + '</b><i>' + esc(hhmmOf(it.end)) + '</i></span>',
+      '<button class="cal-row' + (anniv ? ' is-anniv' : '') + '" type="button" data-edit="' + esc(it.id) + '" data-day="' + esc(day) + '">',
+      '  <span class="cal-row-time">' + (anniv
+        ? '<b>纪念</b><i>全天</i>'
+        : '<b>' + esc(hhmmOf(it.start)) + '</b><i>' + esc(hhmmOf(it.end)) + '</i>') + '</span>',
       '  <span class="cal-row-main">',
-      '    <span class="cal-row-title">' + esc(it.title || '未命名') + (it.source === 'generated' ? '<em class="cal-ai">TA 排的</em>' : '') + '</span>',
+      '    <span class="cal-row-title">' + esc(it.title || '未命名') + tag + '</span>',
       it.place ? '    <span class="cal-row-sub">' + IC.pin + esc(it.place) + '</span>' : '',
       '  </span>',
       '</button>'
@@ -349,29 +355,41 @@
   /* ======================= 编辑 ======================= */
   function editHTML() {
     var dft = S.draft || {};
+    var isAnniv = dft.kind === 'anniv';
+    var title = dft.id ? (isAnniv ? '改纪念日' : '改日程') : (isAnniv ? '新的纪念日' : '新的日程');
     return [
       '<div class="cal-app is-page">',
       '  <header class="cal-nav">',
       '    <button class="cal-nav-btn" type="button" data-back aria-label="返回">' + IC.back + '</button>',
-      '    <div class="cal-nav-mid"><b>' + (dft.id ? '改日程' : '新的日程') + '</b>' +
+      '    <div class="cal-nav-mid"><b>' + title + '</b>' +
       '<span>' + esc(ownerName(S.owner)) + '</span></div>',
       '    <button class="cal-nav-btn is-text" type="button" data-save>保存</button>',
       '  </header>',
       '  <div class="cal-body">',
+      '    <div class="cal-kind">',
+      '      <button class="cal-kind-btn' + (isAnniv ? '' : ' is-on') + '" type="button" data-kind="plan">日程</button>',
+      '      <button class="cal-kind-btn' + (isAnniv ? ' is-on' : '') + '" type="button" data-kind="anniv">纪念日</button>',
+      '    </div>',
       '    <div class="cal-form">',
-      '      <label class="cal-field"><span>做什么</span>' +
-      '<input type="text" data-f="title" maxlength="40" placeholder="比如 一起看电影" value="' + esc(dft.title || '') + '"></label>',
+      '      <label class="cal-field"><span>' + (isAnniv ? '纪念什么' : '做什么') + '</span>' +
+      '<input type="text" data-f="title" maxlength="40" placeholder="' + (isAnniv ? '比如 在一起' : '比如 一起看电影') + '" value="' + esc(dft.title || '') + '"></label>',
       '      <label class="cal-field"><span>哪天</span>' +
       '<input type="date" data-f="date" value="' + esc(dft.date || todayStr()) + '"></label>',
-      '      <div class="cal-tworow">',
-      '        <label class="cal-field"><span>开始</span>' +
-      '<input type="time" data-f="start" value="' + esc(dft.start || '19:00') + '"></label>',
-      '        <label class="cal-field"><span>结束</span>' +
-      '<input type="time" data-f="end" value="' + esc(dft.end || '20:00') + '"></label>',
-      '      </div>',
-      '      <label class="cal-field"><span>在哪儿</span>' +
-      '<input type="text" data-f="place" maxlength="30" placeholder="可以不填" value="' + esc(dft.place || '') + '"></label>',
+      isAnniv
+        ? '      <label class="cal-srow cal-srow-inline"><span>显示在主屏幕</span>' +
+          '<input type="checkbox" data-f="show"' + (dft.show === false ? '' : ' checked') + '><i class="cal-sw"></i></label>'
+        : [
+          '      <div class="cal-tworow">',
+          '        <label class="cal-field"><span>开始</span>' +
+          '<input type="time" data-f="start" value="' + esc(dft.start || '19:00') + '"></label>',
+          '        <label class="cal-field"><span>结束</span>' +
+          '<input type="time" data-f="end" value="' + esc(dft.end || '20:00') + '"></label>',
+          '      </div>',
+          '      <label class="cal-field"><span>在哪儿</span>' +
+          '<input type="text" data-f="place" maxlength="30" placeholder="可以不填" value="' + esc(dft.place || '') + '"></label>'
+        ].join(''),
       '    </div>',
+      isAnniv ? '    <p class="cal-hint cal-hint-form">勾上「显示在主屏幕」，主屏幕上那张卡片的「Days Together」就会从这一天开始数。</p>' : '',
       dft.id ? '    <button class="cal-trash" type="button" data-del="' + esc(dft.id) + '">' + IC.trash + '删掉这条</button>' : '',
       '  </div>',
       '</div>'
@@ -626,28 +644,46 @@
       var el = hostEl.querySelector('[data-f="' + k + '"]');
       return el ? String(el.value || '').trim() : '';
     };
+    var dft = S.draft || {};
+    var kind = dft.kind === 'anniv' ? 'anniv' : 'plan';
     var title = get('title');
     var date = get('date');
-    var start = get('start');
-    var end = get('end');
-    var place = get('place');
 
-    if (!title) { Miya.toast('写一下要做什么'); return; }
+    if (!title) { Miya.toast(kind === 'anniv' ? '写一下纪念什么' : '写一下要做什么'); return; }
     if (!isDate(date)) { Miya.toast('日期不对'); return; }
-    if (!isTime(start) || !isTime(end)) { Miya.toast('时间得是 HH:MM'); return; }
-    if (toMin(end) <= toMin(start)) { Miya.toast('结束要晚于开始'); return; }
 
-    var dft = S.draft || {};
-    var item = {
-      id: dft.id || newId(),
-      date: date,
-      start: start,
-      end: end,
-      title: title.slice(0, 40),
-      place: place.slice(0, 30),
-      source: dft.source === 'generated' ? 'generated' : 'manual',
-      ts: Date.now()
-    };
+    var item;
+    if (kind === 'anniv') {
+      var showEl = hostEl.querySelector('[data-f="show"]');
+      item = {
+        id: dft.id || newId(),
+        date: date,
+        start: '00:00',
+        end: '23:59',
+        title: title.slice(0, 40),
+        place: '',
+        kind: 'anniv',
+        show: !!(showEl && showEl.checked),
+        source: 'manual',
+        ts: Date.now()
+      };
+    } else {
+      var start = get('start');
+      var end = get('end');
+      if (!isTime(start) || !isTime(end)) { Miya.toast('时间得是 HH:MM'); return; }
+      if (toMin(end) <= toMin(start)) { Miya.toast('结束要晚于开始'); return; }
+      item = {
+        id: dft.id || newId(),
+        date: date,
+        start: start,
+        end: end,
+        title: title.slice(0, 40),
+        place: get('place').slice(0, 30),
+        source: dft.source === 'generated' ? 'generated' : 'manual',
+        ts: Date.now()
+      };
+    }
+
     upsertItem(S.owner, item);
     S.draft = null;
     S.day = date;
@@ -656,7 +692,10 @@
     S.m = dd.getMonth();
     S.page = 'day';
     paint();
-    Miya.toast('存好了');
+    if (kind === 'anniv') {
+      try { window.dispatchEvent(new Event('miya:anniv-updated')); } catch (e) { /* 老浏览器不管 */ }
+    }
+    Miya.toast(kind === 'anniv' ? '纪念日存好了' : '存好了');
   }
 
   function onDel(id) {
@@ -713,6 +752,23 @@
         return;
       }
       if ((el = t.closest('[data-save]'))) { onSave(); return; }
+      if ((el = t.closest('[data-kind]'))) {
+        var kind = el.getAttribute('data-kind') === 'anniv' ? 'anniv' : 'plan';
+        var cur = Object.assign({}, S.draft || {});
+        /* 先收一遍手上已经填的，切类型的时候别把输入清空 */
+        ['title', 'date', 'start', 'end', 'place'].forEach(function (k) {
+          var f = hostEl.querySelector('[data-f="' + k + '"]');
+          if (f) cur[k] = String(f.value || '').trim();
+        });
+        var sw = hostEl.querySelector('[data-f="show"]');
+        if (sw) cur.show = !!sw.checked;
+        if ((cur.kind === 'anniv' ? 'anniv' : 'plan') !== kind) {
+          cur.kind = kind;
+          S.draft = cur;
+          paint();
+        }
+        return;
+      }
       if ((el = t.closest('[data-del]'))) { onDel(el.getAttribute('data-del')); return; }
 
       if ((el = t.closest('[data-sheet]'))) {
