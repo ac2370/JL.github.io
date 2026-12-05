@@ -69,30 +69,121 @@
 
   /* ======================= App 定义 ======================= */
   /* kind: list 卡片 / chat 会话 / grid 网格 / stat 数字 / player 播放 */
+  /* hint 是写给模型的「这里面该有什么」，越具体生成得越好 */
   var APPS = {
-    phone:    { name: '电话',   kind: 'list', icon: 'a_phone',   hint: '最近通话记录。谁打来的、几点、通了多久、有没有接。推销和骚扰也可以有。' },
-    messages: { name: '信息',   kind: 'chat', icon: 'a_messages', hint: '短信和群发的会话列表。发信人、最后一条内容、时间。会有验证码、快递、银行通知。' },
-    browser:  { name: '浏览器', kind: 'list', icon: 'a_browser',  hint: '浏览历史。搜过什么、看过什么页面、停留多久。可以有不那么正经的一条。' },
-    photos:   { name: '相册',   kind: 'grid', icon: 'a_photos',   hint: '相簿和照片。写照片里是什么、光线、那天在哪。最多 6 张。' },
-    chat:     { name: '聊天',   kind: 'chat', icon: 'a_chat',     hint: '和其他人的聊天会话。同事、同学、家人。不是你，是别人的。' },
-    shop:     { name: '购物',   kind: 'list', icon: 'a_shop',     hint: '购物车、收藏、待收货。商品名和价格。有买了还没拆的。' },
-    assets:   { name: '资产',   kind: 'stat', icon: 'a_assets',   hint: '余额、几张银行卡、最近流水。第一条写总额，后面写账户和收支。' },
-    memo:     { name: '备忘录', kind: 'list', icon: 'a_memo',     hint: '自己写的便签。越私密越好：写给你没说出口的话、清单、记不住的密码提示。' },
-    music:    { name: '音乐',   kind: 'player', icon: 'a_music',  hint: '正在听的一首（写在第一条），后面是她最近播放和收藏的歌。' },
-    reading:  { name: '阅读',   kind: 'list', icon: 'a_reading',  hint: '在读的书和进度、划线。第一条写在读的那本和百分比。' },
-    weibo:    { name: '微博',   kind: 'list', icon: 'a_weibo',    hint: '她自己发的微博、转发、点赞。语气是她本人。' },
-    xhs:      { name: '小红书', kind: 'list', icon: 'a_xhs',      hint: '她发的笔记、收藏、私信。生活向、情绪向。' },
-    mail:     { name: '邮件',   kind: 'list', icon: 'a_mail',     hint: '收件箱。发件人、主题、一句话摘要。有工作邮件也有一封没回的私信。' },
-    takeout:  { name: '外卖',   kind: 'list', icon: 'a_takeout',  hint: '订单和常点的店。店名、点了什么、备注。备注往往最能说明状态。' },
-    telegram: { name: 'Telegram', kind: 'chat', icon: 'a_telegram', hint: '会话列表。可能是陌生人、群、频道。' },
-    steam:    { name: 'Steam',  kind: 'list', icon: 'a_steam',    hint: '最近在玩的游戏、总时长、愿望单。' },
-    x:        { name: 'X',      kind: 'list', icon: 'a_x',        hint: '推文、转发、关注的人。可以是小号语气。' },
-    reddit:   { name: 'Reddit', kind: 'list', icon: 'a_reddit',   hint: '发过的帖和评论。匿名，所以说得很直。' },
-    youtube:  { name: 'YouTube', kind: 'list', icon: 'a_youtube', hint: '观看历史和收藏。看过什么、看到哪。' },
-    insta:    { name: 'Instagram', kind: 'grid', icon: 'a_insta', hint: '她发的照片和配文。最多 6 条。' },
-    bili:     { name: 'B站',    kind: 'list', icon: 'a_bili',     hint: '看的视频、收藏夹、追的 UP 主。' },
-    douban:   { name: '豆瓣',   kind: 'list', icon: 'a_douban',   hint: '标记的书影音、短评、小组发言。' },
-    douyin:   { name: '抖音',   kind: 'list', icon: 'a_douyin',   hint: '点赞和收藏的视频。标题式的短句。' }
+    phone: {
+      name: '电话', kind: 'list', icon: 'a_phone',
+      hint: '最近通话记录，按时间倒序。写清楚是谁、几点、通了多久、接没接。' +
+        '要混着来：外卖快递的陌生号、家里人的未接、一个反复打来的号码、公司同事的短通话。' +
+        '让同一个号码出现两次，能看出她在躲谁或者舍不得接。'
+    },
+    messages: {
+      name: '信息', kind: 'chat', icon: 'a_messages',
+      hint: '短信会话列表。必须有：验证码、银行或支付通知、快递取件、一个家人的日常问候、一个不熟的人发的客套话。' +
+        '家人的那条要短、要生活化，别写成段落。发信人写机构名或称呼（妈妈、房东、1069），不要用编号。'
+    },
+    browser: {
+      name: '浏览器', kind: 'list', icon: 'a_browser',
+      hint: '浏览历史，要像真的被翻过的。搜索词写具体（「三宅一生 褶皱 真假」「失眠 要不要吃药」「租房 违约金 怎么算」），' +
+        '网页标题写成真网页的样子，停留时间能看出她在犹豫。不要全是一个主题，也不要每条都很正经。'
+    },
+    photos: {
+      name: '相册', kind: 'grid', icon: 'a_photos',
+      hint: '相簿和照片。每条写清拍的是什么、什么时候、什么光线或在哪。' +
+        '要有：随手拍的日常（窗、没收拾的桌子、路边）、一张没发出去的合影、一张截图式的照片。最多 6 条，宁少不凑。'
+    },
+    chat: {
+      name: '聊天', kind: 'chat', icon: 'a_chat',
+      hint: '她和其他人的会话列表（不是你）。名字用真实称呼：同事、同学、妈妈、房东、一个只在深夜说话的人。' +
+        '最后一条要能看出这段关系的温度——对方只回了一个「嗯」，或者她发了一长段对方没回。'
+    },
+    shop: {
+      name: '购物', kind: 'list', icon: 'a_shop',
+      hint: '购物车、收藏、待收货混着。商品名具体到品牌和款式，带价格。' +
+        '要有：买了还没拆的、反复加购没下单的（说明在犹豫）、一样明显是买给别人的。'
+    },
+    assets: {
+      name: '资产', kind: 'stat', icon: 'a_assets',
+      hint: '第一条写总资产（就一个数字），第二条起写账户和流水。银行名、卡的性质（工资卡、信用卡）、余额、最近几笔收支。' +
+        '至少有一笔支出和她的处境对得上（房租、医药费、给家里寄的钱），不要全是正数。'
+    },
+    memo: {
+      name: '备忘录', kind: 'list', icon: 'a_memo',
+      hint: '她自己写的便签，不给人看的。要有：一句没发出去的话、一个待办清单、一个记不住的密码提示、一条跟钱有关的提醒。' +
+        '短句，不完整也行，允许有错别字和没说完的半句。越私密越对。'
+    },
+    music: {
+      name: '音乐', kind: 'player', icon: 'a_music',
+      hint: '第一条是此刻在听的那首，后面是最近播放和收藏。歌名歌手要具体、要对得上她的年纪和情绪，别全是大热歌。' +
+        '要有一首被她反复循环的，能从歌词看出这几天她不太好。'
+    },
+    reading: {
+      name: '阅读', kind: 'list', icon: 'a_reading',
+      hint: '在读的书、进度、划线。第一条写在读的那本和读到哪了（百分比）。' +
+        '书要符合她的职业和兴趣，划线写成真的被划过的句子，后面可以带她自己的想法。允许有一本读到一半放下的。'
+    },
+    weibo: {
+      name: '微博', kind: 'list', icon: 'a_weibo',
+      hint: '她自己发的、转发的、点赞的。语气是她本人，短，带情绪。' +
+        '要有：一条没人点赞的深夜碎碎念、一条转发的行业内容、一条只写了几个字的。'
+    },
+    xhs: {
+      name: '小红书', kind: 'list', icon: 'a_xhs',
+      hint: '她发的笔记、收藏、私信。笔记标题像真人写的（带具体数字或场景），收藏能看出她最近在琢磨什么（装修、减肥、送礼、怎么跟人开口）。' +
+        '私信里留一条她没回的。'
+    },
+    mail: {
+      name: '邮件', kind: 'list', icon: 'a_mail',
+      hint: '收件箱。发件人、主题、一句话摘要。要有：一封工作邮件（改稿、报价、会议）、一封平台营销邮件、' +
+        '一封很久没联系的人发来的私人邮件、一封她还没点开的重要邮件。'
+    },
+    takeout: {
+      name: '外卖', kind: 'list', icon: 'a_takeout',
+      hint: '订单记录和常点的店。店名、点了什么、备注。备注最能说明状态：「不要香菜」「放门口」「多给一双筷子」。' +
+        '要有一单是深夜下的，要有一单明显是两个人吃的。'
+    },
+    telegram: {
+      name: 'Telegram', kind: 'chat', icon: 'a_telegram',
+      hint: '会话列表。可以是陌生人、频道、群。名字用英文或化名。最后一条要暧昧或者有信息量，别写成正常闲聊。'
+    },
+    steam: {
+      name: 'Steam', kind: 'list', icon: 'a_steam',
+      hint: '最近在玩的、总时长、愿望单。游戏名要真、要符合她的性格。要有一款玩了几百小时的老游戏，一款买了没开过的。'
+    },
+    x: {
+      name: 'X', kind: 'list', icon: 'a_x',
+      hint: '推文、转发、关注的人。可以是小号语气：刻薄、直接、不说人话。' +
+        '要有：一条只有几个字的、一条长一点的抱怨、一条转发的新闻或梗。'
+    },
+    reddit: {
+      name: 'Reddit', kind: 'list', icon: 'a_reddit',
+      hint: '发过的帖和评论。匿名所以说得很直。标题写成真 Reddit 帖的样子（带 [ ] 标签），内容具体到细节，' +
+        '要有一个被删掉或者没人回的帖。'
+    },
+    youtube: {
+      name: 'YouTube', kind: 'list', icon: 'a_youtube',
+      hint: '观看历史和收藏。标题像真视频标题（带数字、带情绪词），能看出她的兴趣和这几天的状态。' +
+        '要有一条深夜看的、一条反复看的（助眠、白噪音、某个人的 vlog）。'
+    },
+    insta: {
+      name: 'Instagram', kind: 'grid', icon: 'a_insta',
+      hint: '她发的照片和配文。配文短，可以只有一个词或一个表情，别写成朋友圈长文。' +
+        '要有：一张很久以前的、一张刚发的、一张只发了限时动态的。最多 6 条。'
+    },
+    bili: {
+      name: 'B站', kind: 'list', icon: 'a_bili',
+      hint: '看的视频、收藏夹、追的 UP 主。标题像 B 站的真实标题（有梗），收藏夹的名字能说明她的爱好。' +
+        '要有一条学习类、一条纯消遣。'
+    },
+    douban: {
+      name: '豆瓣', kind: 'list', icon: 'a_douban',
+      hint: '标记的书影音、短评、小组发言。短评要像真的豆瓣短评（口语、有观点、两三句）。' +
+        '小组发言能暴露她的处境，比如在某个组里问一个问题。'
+    },
+    douyin: {
+      name: '抖音', kind: 'list', icon: 'a_douyin',
+      hint: '点赞和收藏的视频。标题式短句，带情绪或反差。要有一条让她停下来的、一条纯搞笑、一条教程类。别全是同一个博主。'
+    }
   };
 
   var DOCK = ['phone', 'messages', 'browser', 'photos'];
@@ -376,7 +467,34 @@
     if (Miya.World && Miya.World.timeText) {
       try { lines.push(Miya.World.timeText()); } catch (e) {}
     }
-    lines.push('写的要是这个人自己会留下的东西，不要写成小说旁白，也不要解释你在做什么。');
+
+    /* 她记得的事 */
+    var memoText = String((c && c.memo && c.memo.text) || '').trim();
+    if (memoText) lines.push('【她记得的关于「' + ME_NAME + '」的事】\n' + memoText);
+
+    /* 你们最近说过的话 */
+    try {
+      var raw = (Miya.ChatPeek && Miya.ChatPeek.get) ? (Miya.ChatPeek.get(c.id) || {}) : {};
+      var msgs = Array.isArray(raw.messages) ? raw.messages : [];
+      var talk = msgs.filter(function (m) {
+        return m && m.type !== 'system' && m.text;
+      }).slice(-8).map(function (m) {
+        return (m.from === 'me' ? ME_NAME : name) + '：' + String(m.text).replace(/\s+/g, ' ').slice(0, 60);
+      });
+      if (talk.length) {
+        lines.push('【你们最近说过的话】\n' + talk.join('\n'));
+      }
+    } catch (e) { /* 没有聊天记录就不加 */ }
+
+    lines.push([
+      '要求：',
+      '1. 写的是这个人自己留下的东西，不要写成小说旁白，也不要解释你在做什么。',
+      '2. 内容要跟上面的处境对得上：她最近在忙什么、和谁有来往、有没有钱上的压力，' +
+        '都该在某个 App 里露出一点痕迹，前后别打架。',
+      '3. 但别把所有 App 都写成关于「' + ME_NAME + '」的——大部分是她自己的生活，' +
+        '你只是刚好翻到了。'
+    ].join('\n'));
+
     return lines.join('\n\n');
   }
 
@@ -434,7 +552,7 @@
       '1. 这是「' + (c.name || '她') + '」的手机，内容要像她本人会留下的痕迹，别写成通用模板。',
       '2. 不要出现「用户」「玩家」「角色」这类词，也不要解说这是生成的内容。',
       '3. 不要提到我的名字' + (ME_NAME ? '（' + ME_NAME + '）' : '') + '，除非内容本身就是写给我的。',
-      '4. 宁可少写几条，也不要凑数。'
+      '4. 宁可少写几条，也不要凑数；能看出具体时间和地点的那条，比五条泛泛而谈的有用。'
     ];
     if (prev && prev.summary) {
       lines.push('');
