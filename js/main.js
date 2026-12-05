@@ -161,14 +161,29 @@ window.APP_CONFIG = {
   const hhmm = (d) => pad(d.getHours()) + ':' + pad(d.getMinutes());
 
   /* ---------------- 设置项 ---------------- */
-  const settings = Object.assign(
-    { hour12: true, showNotices: true, opaque: false },
-    store.get('settings', {})
-  );
+  const SETTINGS_DEFAULT = {
+    hour12: true,          // 12 小时制
+    showNotices: true,     // 桌面消息胶囊
+    opaque: false,         // 降低透明度（关毛玻璃）
+    typewriter: true,      // 回复逐字显示（角色级可覆盖）
+    showStatus: true,      // 状态与内心（角色级可覆盖）
+    showThink: false,      // 思维链（角色级可覆盖）
+    timeAware: true,       // 把当前时间写进提示词
+    historyChars: 3200,    // 每轮发给模型的前文字数上限
+    wall: ''               // 桌面壁纸 dataURL
+  };
+  const settings = Object.assign({}, SETTINGS_DEFAULT, store.get('settings', {}));
   function saveSettings() { store.set('settings', settings); }
 
   function applySettings() {
     document.body.classList.toggle('is-opaque', !!settings.opaque);
+
+    /* 壁纸：有就铺到外壳上，没有就还原成原来的磨砂渐变 */
+    const wall = settings.wall || '';
+    document.body.classList.toggle('has-wall', !!wall);
+    if (wall) document.body.style.setProperty('--wall-img', 'url("' + wall + '")');
+    else document.body.style.removeProperty('--wall-img');
+
     const ampm = $('#ampm');
     if (ampm) ampm.style.display = settings.hour12 ? '' : 'none';
     renderClock();
@@ -370,6 +385,10 @@ window.APP_CONFIG = {
       return;
     }
     state.currentApp = id;
+
+    /* 切到别的 App 时，把「聊天整屏接管」的状态清掉 */
+    const appShell = $('#app-view-container');
+    if (appShell) appShell.classList.remove('is-chat-full');
 
     $('#app-view-title').textContent = app.name || id;
     $('#app-view-sub').textContent = app.subtitle || '';
