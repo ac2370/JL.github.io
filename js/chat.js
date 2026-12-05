@@ -154,6 +154,7 @@
 
   function sorted(list) {
     return list.slice().sort((a, b) => {
+      if (!!b.pinned !== !!a.pinned) return b.pinned ? 1 : -1;
       const am = (a.messages || []).length ? 1 : 0;
       const bm = (b.messages || []).length ? 1 : 0;
       if (bm !== am) return bm - am;
@@ -1335,9 +1336,9 @@
       } else {
         parts.push('<div class="oq-day">今天</div>');
         let prev = null;
-        msgs.forEach((m) => {
+        msgs.forEach((m, i) => {
           if (prev && gapMinutes(prev, m.t) >= 10) parts.push('<div class="oq-day">' + esc(m.t) + '</div>');
-          parts.push(rowHTML(fresh, m));
+          parts.push(rowHTML(fresh, m, i));
           prev = m.t;
         });
       }
@@ -1355,7 +1356,7 @@
     });
 
     host.querySelector('[data-menu]').addEventListener('click', () => {
-      location.hash = '#/app/chat/char/' + c.id;
+      location.hash = '#/app/chat/info/' + c.id;
     });
 
     Miya.$$('[data-tool]', host).forEach((btn) => {
@@ -1386,6 +1387,17 @@
       save(arr);
       input.value = '';
       renderLog();
+
+      if (target.blocked) {
+        const arr0 = load();
+        const t0 = findContact(arr0, id);
+        if (t0) {
+          t0.messages.push({ type: 'system', text: '消息已发出，但被对方拒收了。', t: nowText() });
+          save(arr0);
+          renderLog();
+        }
+        return;
+      }
 
       if (target.auto === false) return;
 
@@ -1438,10 +1450,315 @@
       renderLog();
     });
 
+    if (c.chatBg) log.style.backgroundImage = 'url("' + c.chatBg + '")';
+
     renderLog();
+
+    /* 从「查找聊天记录」跳回来：滚到那条并闪一下 */
+    if (ciJump && ciJump.id === id) {
+      const target = ciJump.idx;
+      ciJump = null;
+      const node = log.querySelector('[data-msg="' + target + '"]');
+      if (node) {
+        node.scrollIntoView({ block: 'center' });
+        node.classList.add('is-hit');
+        setTimeout(() => node.classList.remove('is-hit'), 1600);
+      }
+    }
   }
 
-  function rowHTML(c, m) {
+  /* ================= 聊天信息（会话设置面板） ================= */
+  /* 只留这套单机架构里真能改行为的项。float 的状态栏、双语、流式、
+     思维链、线下模式、群聊、通话音背景，都依赖我们没有的模块，不做。 */
+  const ci = { id: '', sub: '', kw: '', note: false };
+  let ciJump = null;
+
+  function ciToggle(attr, label, on) {
+    return '<label class="ci-row"><span class="ci-label">' + esc(label) + '</span>' +
+      '<input type="checkbox" data-sw="' + attr + '"' + (on ? ' checked' : '') + '>' +
+      '<span class="ci-switch"></span></label>';
+  }
+
+  function infoView(host, id) {
+    enterFull();
+    const c0 = findContact(load(), id);
+    if (!c0) { location.hash = '#/app/chat'; return; }
+    if (ci.id !== id) { ci.sub = ''; ci.kw = ''; ci.note = false; }
+    ci.id = id;
+    host.className = 'app-page oq-host';
+    paintInfo(host);
+  }
+
+  function paintInfo(host) {
+    const c = findContact(load(), ci.id);
+    if (!c) { location.hash = '#/app/chat'; return; }
+
+    const title = ci.sub === 'search' ? '查找聊天记录' : ci.sub === 'books' ? '世界书' : '聊天信息';
+    host.innerHTML = [
+      '<div class="oq-app oq-info">',
+      '  <header class="oq-nav">',
+      '    <button class="oq-nav-btn" type="button" data-back aria-label="返回">' + chevronLeft() + '</button>',
+      '    <div class="oq-nav-mid"><span class="oq-nav-name">' + esc(title) + '</span></div>',
+      '    <button class="oq-nav-btn is-end" type="button" data-close aria-label="关闭">' + closeIcon() + '</button>',
+      '  </header>',
+      ci.sub === 'search' ? searchPane(c) : ci.sub === 'books' ? booksPane(c) : mainPane(c),
+      '</div>'
+    ].join('');
+
+    bindInfo(host, c);
+  }
+
+  function mainPane(c) {
+    const hasWorld = !!(window.Miya && Miya.World);
+    const books = hasWorld ? Miya.World.loadBooks() : [];
+    const bound = hasWorld ? ((Miya.World.loadBindings().byCharacter[c.id] || {}).worldBookIds || []) : [];
+    const bookText = !books.length ? '还没有书'
+      : bound.length ? bound.length + ' 本'
+        : '全部 ' + books.length + ' 本';
+
+    return [
+      '<div class="ci-wrap">',
+      '  <div class="ci-hero">',
+      avatar(c),
+      '    <div class="ci-hero-main"><b>' + esc(c.name || '未命名') + '</b>',
+      '      <span>微信号 ' + esc(c.wechatID || '—') + '</span></div>',
+      '  </div>',
+
+      '  <p class="ci-title">聊天</p>',
+      '  <div class="ci-group">',
+      ci.note
+        ? '    <div class="ci-row"><span class="ci-label">备注</span>' +
+          '<input class="ci-note" type="text" data-note value="' + esc(c.note || '') + '" maxlength="16" placeholder="给 TA 起个名字"></div>'
+        : '    <button class="ci-row" type="button" data-act="note"><span class="ci-label">备注</span>' +
+          '<span class="ci-value">' + esc(c.note || '未设置') + '</span><span class="ci-arrow">›</span></button>',
+      ciToggle('auto', 'AI 自动回复', c.auto !== false),
+      ciToggle('pinned', '置顶聊天', !!c.pinned),
+      ciToggle('blocked', '拉黑 TA', !!c.blocked),
+      '  </div>',
+
+      '  <p class="ci-title">外观</p>',
+      '  <div class="ci-group">',
+      '    <label class="ci-row"><span class="ci-label">聊天背景</span>',
+      '      <span class="ci-value">' + (c.chatBg ? '点击更换' : '选择图片') + '</span>',
+      '      <span class="ci-thumb"' + (c.chatBg ? ' style="background-image:url(\'' + c.chatBg + '\')"' : '') + '></span>',
+      '      <input type="file" accept="image/*" data-bg hidden>',
+      '    </label>',
+      c.chatBg ? '    <button class="ci-row is-danger" type="button" data-act="clearbg"><span class="ci-label">清除背景</span></button>' : '',
+      '  </div>',
+
+      '  <p class="ci-title">世界</p>',
+      '  <div class="ci-group">',
+      '    <button class="ci-row" type="button" data-act="books"><span class="ci-label">世界书</span>',
+      '      <span class="ci-value">' + esc(bookText) + '</span><span class="ci-arrow">›</span></button>',
+      '  </div>',
+
+      '  <p class="ci-title">记录</p>',
+      '  <div class="ci-group">',
+      '    <button class="ci-row" type="button" data-act="search"><span class="ci-label">查找聊天记录</span>',
+      '      <span class="ci-value">' + ((c.messages || []).length) + ' 条</span><span class="ci-arrow">›</span></button>',
+      '    <button class="ci-row is-danger" type="button" data-act="clear"><span class="ci-label">清空聊天记录</span></button>',
+      '  </div>',
+
+      '  <p class="ci-title">危险操作</p>',
+      '  <div class="ci-group">',
+      '    <button class="ci-row is-danger" type="button" data-act="delete"><span class="ci-label">删除好友</span></button>',
+      '  </div>',
+      '  <p class="ci-hint">备注只改显示名，不动人设。删除好友会把角色卡、聊天记录和朋友圈一起删掉。</p>',
+      '</div>'
+    ].join('');
+  }
+
+  function booksPane(c) {
+    if (!(window.Miya && Miya.World)) {
+      return '<div class="ci-wrap"><p class="ci-hint">世界层没加载，先确认 js/world.js 引对了。</p></div>';
+    }
+    const books = Miya.World.loadBooks();
+    if (!books.length) {
+      return '<div class="ci-wrap"><div class="ci-group"><div class="ci-row"><span class="ci-label">还没有世界书</span></div></div>' +
+        '<p class="ci-hint">去桌面上的「世界书」建一本。</p></div>';
+    }
+    const bound = (Miya.World.loadBindings().byCharacter[c.id] || {}).worldBookIds || [];
+
+    return [
+      '<div class="ci-wrap">',
+      '  <div class="ci-group">',
+      books.map((b) =>
+        '<label class="ci-row"><span class="ci-label">' + esc(b.name || '未命名') + '</span>' +
+        '<input type="checkbox" data-book="' + esc(b.id) + '"' + (bound.indexOf(b.id) >= 0 ? ' checked' : '') + '>' +
+        '<span class="ci-switch"></span></label>'
+      ).join(''),
+      '  </div>',
+      '  <p class="ci-hint">全不勾 = 这个角色用全部世界书；勾了就只用勾中的。下一次发消息立刻生效。</p>',
+      '</div>'
+    ].join('');
+  }
+
+  function markHit(text, kw) {
+    const safe = esc(text);
+    if (!kw) return safe;
+    const re = new RegExp('(' + kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
+    return safe.replace(re, '<mark>$1</mark>');
+  }
+
+  function hitsHTML(c) {
+    const kw = ci.kw.trim().toLowerCase();
+    if (!kw) return '';
+    const hits = [];
+    (c.messages || []).forEach((m, i) => {
+      const text = m.type === 'text' ? (m.text || '')
+        : m.type === 'voice' ? '[语音] ' + (m.dur || '')
+          : m.type === 'transfer' ? '[转账] ' + (m.amount || '')
+            : '[图片]';
+      if (String(text).toLowerCase().indexOf(kw) >= 0) hits.push({ i: i, t: m.t || '', x: text });
+    });
+    if (!hits.length) return '<div class="ci-hit"><span class="ci-hit-x">没有找到</span></div>';
+    return hits.slice(-80).reverse().map((h) =>
+      '<button class="ci-hit" type="button" data-jump="' + h.i + '">' +
+      '<span class="ci-hit-t">' + esc(h.t) + '</span>' +
+      '<span class="ci-hit-x">' + markHit(h.x, ci.kw.trim()) + '</span></button>'
+    ).join('');
+  }
+
+  function searchPane(c) {
+    return [
+      '<div class="ci-wrap">',
+      '  <div class="ci-search">' + searchIcon() +
+      '<input type="text" data-kw value="' + esc(ci.kw) + '" placeholder="搜索这个聊天的消息"></div>',
+      '  <div class="ci-hits">' + hitsHTML(c) + '</div>',
+      '</div>'
+    ].join('');
+  }
+
+  function bindInfo(host, c) {
+    function patch(fn) {
+      const arr = load();
+      const t = findContact(arr, c.id);
+      if (!t) return;
+      fn(t);
+      t.updatedAt = Date.now();
+      save(arr);
+    }
+
+    host.querySelector('[data-close]').addEventListener('click', () => {
+      location.hash = '#/app/chat/' + c.id;
+    });
+
+    host.querySelector('[data-back]').addEventListener('click', () => {
+      if (ci.sub) { ci.sub = ''; ci.kw = ''; paintInfo(host); return; }
+      location.hash = '#/app/chat/' + c.id;
+    });
+
+    Miya.$$('[data-sw]', host).forEach((el) => {
+      el.addEventListener('change', () => {
+        const key = el.dataset.sw;
+        const on = el.checked;
+        patch((t) => { t[key] = on; });
+        if (key === 'blocked') Miya.toast(on ? '已拉黑，TA 不会再回你' : '已解除拉黑');
+        if (key === 'auto') Miya.toast(on ? '收到消息会自动回' : '已关掉自动回复');
+        if (key === 'pinned') Miya.toast(on ? '已置顶' : '已取消置顶');
+      });
+    });
+
+    const noteInput = host.querySelector('[data-note]');
+    if (noteInput) {
+      let done = false;
+      const commit = () => {
+        if (done) return;
+        done = true;
+        const v = noteInput.value.trim();
+        patch((t) => { t.note = v; });
+        ci.note = false;
+        paintInfo(host);
+      };
+      noteInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        if (e.key === 'Escape') { ci.note = false; paintInfo(host); }
+      });
+      noteInput.addEventListener('blur', commit);
+      noteInput.focus();
+      noteInput.select();
+    }
+
+    const bg = host.querySelector('[data-bg]');
+    if (bg) {
+      bg.addEventListener('change', () => {
+        const f = bg.files && bg.files[0];
+        if (!f) return;
+        fileToDataUrl(f, (url) => {
+          if (!url) { Miya.toast('这张图读不了'); return; }
+          patch((t) => { t.chatBg = url; });
+          Miya.toast('背景换好了');
+          paintInfo(host);
+        });
+      });
+    }
+
+    Miya.$$('[data-book]', host).forEach((el) => {
+      el.addEventListener('change', () => {
+        const picked = Miya.$$('[data-book]', host).filter((x) => x.checked).map((x) => x.dataset.book);
+        Miya.World.setBinding(c.id, { worldBookIds: picked });
+        Miya.toast(picked.length ? '已绑定 ' + picked.length + ' 本' : '恢复用全部世界书');
+      });
+    });
+
+    const kwInput = host.querySelector('[data-kw]');
+    if (kwInput) {
+      kwInput.addEventListener('input', () => {
+        ci.kw = kwInput.value;
+        const box = host.querySelector('.ci-hits');
+        if (box) box.innerHTML = hitsHTML(c);
+      });
+      kwInput.focus();
+    }
+
+    Miya.$$('[data-jump]', host).forEach((b) => {
+      b.addEventListener('click', () => {
+        ciJump = { id: c.id, idx: Number(b.dataset.jump) };
+        location.hash = '#/app/chat/' + c.id;
+      });
+    });
+
+    Miya.$$('[data-act]', host).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.act;
+
+        if (act === 'note') { ci.note = true; paintInfo(host); return; }
+
+        if (act === 'books') {
+          if (!(window.Miya && Miya.World)) { Miya.toast('世界层没加载'); return; }
+          ci.sub = 'books';
+          paintInfo(host);
+          return;
+        }
+
+        if (act === 'search') { ci.sub = 'search'; ci.kw = ''; paintInfo(host); return; }
+
+        if (act === 'clearbg') {
+          patch((t) => { t.chatBg = ''; });
+          Miya.toast('背景已清掉');
+          paintInfo(host);
+          return;
+        }
+
+        if (act === 'clear') {
+          if (!window.confirm('清空和 TA 的全部聊天记录？世界书和设定不受影响。')) return;
+          patch((t) => { t.messages = []; });
+          Miya.toast('记录清空了');
+          paintInfo(host);
+          return;
+        }
+
+        if (act === 'delete') {
+          if (!window.confirm('删除好友？角色卡、聊天记录、朋友圈会一起消失。')) return;
+          save(load().filter((x) => x.id !== c.id));
+          Miya.toast('已删除');
+          location.hash = '#/app/chat';
+        }
+      });
+    });
+  }
+
+  function rowHTML(c, m, idx) {
     if (m.type === 'system') {
       return '<div class="oq-sys">' + esc(m.text) + '</div>';
     }
@@ -1473,7 +1790,7 @@
     }
 
     return [
-      '<div class="oq-row ' + side + '">',
+      '<div class="oq-row ' + side + '" data-msg="' + (idx == null ? '' : idx) + '">',
       ava,
       '  <div class="oq-cell">',
       inner,
@@ -1533,6 +1850,7 @@
       if (param === 'new') { archiveView(host, ''); return; }
       if (param === 'requests') { requestsView(host); return; }
       if (param.indexOf('char/') === 0) { archiveView(host, param.slice(5)); return; }
+      if (param.indexOf('info/') === 0) { infoView(host, param.slice(5)); return; }
       if (param) { threadView(host, param); return; }
       shell(host);
     }
