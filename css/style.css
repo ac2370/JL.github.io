@@ -2505,3 +2505,243 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   display:block;
   border-radius:inherit;
 }
+
+/* ---------------- 档案视图：查看态 / 取景预览 / 时区面板 ---------------- */
+.arc-h1{padding-right:104px;}
+.arc-h1.is-view{font-size:18px;letter-spacing:.06em;}
+.arc-name{justify-content:center;}
+.arc-name-text{
+  margin:0;
+  font-family:Georgia,"Times New Roman",serif;
+  font-size:22px;
+  font-weight:700;
+  letter-spacing:.02em;
+  line-height:1.3;
+  color:#1f2428;
+  word-break:break-word;
+}
+.arc-facts b{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.arc-facts b.arc-ro{color:#4a4f56;letter-spacing:.05em;}
+.arc-na{
+  display:inline-block;
+  color:#c2c5c9;
+  font-style:normal;
+  font-size:10px;
+  letter-spacing:.08em;
+}
+.arc-text{
+  margin:8px 0 0;
+  padding:9px 10px;
+  border:1px dashed #d9d9dc;
+  background:#fafafa;
+  font-size:10.5px;
+  line-height:1.8;
+  letter-spacing:.02em;
+  color:#2b2f33;
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+.arc-box.is-btn{
+  display:block;
+  width:100%;
+  text-align:left;
+  cursor:pointer;
+  font:inherit;
+  font-size:10px;
+  letter-spacing:.06em;
+  color:#2b2f33;
+}
+.arc-box.is-btn:active{background:#f0f0f2;}
+.arc-hint{
+  display:block;
+  margin-top:3px;
+  font-size:8px;
+  letter-spacing:.04em;
+  color:#b0b4b9;
+}
+
+/* 取景预览窗 */
+.arc-preview{
+  position:relative;
+  display:block;
+  overflow:hidden;
+  background:#5a6067;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-touch-callout:none;
+}
+.arc-preview.is-edit{cursor:grab;}
+.arc-preview.is-edit:active{cursor:grabbing;}
+.arc-pv-img{
+  position:absolute;
+  inset:0;
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  transform-origin:center center;
+  pointer-events:none;
+}
+.arc-pv-q{
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  font-size:22px;
+  color:#e9e9ec;
+}
+
+.arc-photo[disabled]{cursor:default;}
+.arc-photo[disabled]:active{opacity:1;}
+
+/* 通用确认遮罩 */
+.arc-mask{
+  position:absolute;
+  inset:0;
+  z-index:30;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:26px;
+  background:rgba(28,30,34,.34);
+  -webkit-backdrop-filter:blur(2px);
+  backdrop-filter:blur(2px);
+}
+.arc-dialog{
+  width:100%;
+  max-width:300px;
+  padding:16px;
+  background:#ffffff;
+  border:1px solid #dcdcde;
+  font-family:"SFMono-Regular",ui-monospace,Menlo,Consolas,"Courier New",monospace;
+  box-shadow:0 20px 40px -30px rgba(0,0,0,.9);
+}
+.arc-dialog p{
+  margin:0 0 6px;
+  font-size:12.5px;
+  font-weight:700;
+  color:#1f2428;
+  letter-spacing:.02em;
+}
+.arc-dialog span{
+  display:block;
+  font-size:10px;
+  line-height:1.75;
+  color:#6d6d72;
+}
+.arc-dialog-btns{
+  display:flex;
+  gap:8px;
+  margin-top:15px;
+}
+.arc-dialog-btns button{
+  flex:1;
+  height:34px;
+  border:1px solid #d5d5d8;
+  background:#ffffff;
+  font:inherit;
+  font-size:10.5px;
+  letter-spacing:.04em;
+  color:#5a5f66;
+  cursor:pointer;
+}
+.arc-dialog-btns button:last-child{
+  background:#2b2f33;
+  border-color:#2b2f33;
+  color:#ffffff;
+}
+
+/* 时区面板 */
+.arc-mask.is-sheet{
+  align-items:flex-end;
+  padding:0;
+}
+.arc-tzpanel{
+  width:100%;
+  max-height:76%;
+  display:flex;
+  flex-direction:column;
+  background:#ffffff;
+  border-top:1px solid #dcdcde;
+  font-family:"SFMono-Regular",ui-monospace,Menlo,Consolas,"Courier New",monospace;
+}
+.arc-tzhead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:11px 13px;
+  border-bottom:1px solid #e6e6e8;
+  font-size:9.5px;
+  letter-spacing:.16em;
+  color:#4a4f56;
+}
+.arc-tzhead button{
+  width:26px;height:26px;
+  display:grid;place-items:center;
+  padding:0;border:0;background:transparent;
+  color:#6d6d72;cursor:pointer;
+}
+.arc-tzhead svg{width:15px;height:15px;}
+.arc-tzsearch{
+  padding:9px 13px;
+  border-bottom:1px solid #e6e6e8;
+}
+.arc-tzsearch input{
+  width:100%;
+  padding:7px 9px;
+  border:1px dashed #b5b8bd;
+  background:#fafafa;
+  font:inherit;
+  font-size:11px;
+  color:#2b2f33;
+  outline:none;
+}
+.arc-tzlist{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  padding-bottom:8px;
+}
+.arc-tzitem{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  width:100%;
+  padding:9px 13px;
+  border:0;
+  border-bottom:1px solid #f1f1f3;
+  background:#ffffff;
+  color:#3a3f45;
+  font:inherit;
+  font-size:11px;
+  letter-spacing:.02em;
+  text-align:left;
+  cursor:pointer;
+}
+.arc-tzitem span{
+  font-size:8px;
+  letter-spacing:.06em;
+  color:#a6abb1;
+}
+.arc-tzitem.is-on{
+  background:#f2f3f5;
+  color:#1f2428;
+  font-weight:700;
+}
+
+/* 查看态底部三个按钮 */
+.arc-ghost.is-narrow{width:72px;}
+.arc-ghost.is-danger{color:#b4443a;border-color:#e3c6c1;}
+.arc-ghost.is-danger:active{background:#fdf3f2;}
+
+/* 多行输入不出现内滚动条，靠 autoGrow 撑高 */
+.arc-block textarea,
+.arc-ta{overflow:hidden;}
