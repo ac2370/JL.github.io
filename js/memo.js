@@ -500,6 +500,8 @@
   /* ======================= 绘制 ======================= */
   function paint() {
     if (!hostEl) return;
+    /* 列表页留外壳那条返回栏（和日记一样），编辑 / 回收站才铺满 */
+    hostEl.classList.toggle('is-full', S.page === 'edit' || S.page === 'trash');
     var page = S.page === 'edit' ? editorHTML()
       : S.page === 'trash' ? trashHTML()
         : listHTML();
@@ -507,6 +509,7 @@
       (S.busy ? '<div class="mm-busy"><span class="dy-spin"></span><p>' + esc(S.busy) + '</p></div>' : '') +
       '<div class="mm-ov' + (S.ov ? ' is-on' : '') + '">' + ovHTML() + '</div>' +
       '</div>';
+    syncShell();
   }
 
   function openOv(kind) { S.ov = kind; paint(); }
@@ -1061,7 +1064,7 @@
     subtitle: 'TA 记着的，和提醒你的',
     render: function (host) {
       hostEl = host;
-      host.classList.add('mm-host', 'is-full');
+      host.classList.add('mm-host');
       S.page = 'list';
       S.id = null;
       S.ov = '';
