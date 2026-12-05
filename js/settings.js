@@ -23,6 +23,7 @@
   /* ---------------- 页面表 ---------------- */
   const PAGES = {
     main: { title: '设置', sub: 'SETTINGS' },
+    identity: { title: '我的身份', sub: '你在这台手机里是谁' },
     general: { title: '通用', sub: '时钟与桌面' },
     chat: { title: '聊天', sub: '显示与上下文' },
     look: { title: '外观', sub: '桌面壁纸' },
@@ -61,10 +62,20 @@
   }
 
   /* ---------------- 组件 ---------------- */
+  /* 身份页那张头像用的细线人形；ICONS 里没有，就地画一个 */
+  const USER_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="12" cy="8.4" r="3.8"/>' +
+    '<path d="M4.6 20.2c0-3.9 3.3-6.6 7.4-6.6s7.4 2.7 7.4 6.6"/>' +
+    '</svg>';
+
   function item(go, icon, name, desc, val) {
+    /* 传进来的本身是 svg 就直接用，否则去 ICONS 里查 */
+    const ico = String(icon || '').indexOf('<svg') === 0 ? icon : SVG(icon);
     return [
       '<button class="st-item" type="button" data-go="' + go + '">',
-      '<span class="st-ico">' + SVG(icon) + '</span>',
+      '<span class="st-ico">' + ico + '</span>',
       '<span class="st-body">',
       '<span class="st-name">' + esc(name) + '</span>',
       '<span class="st-desc">' + esc(desc) + '</span>',
@@ -138,6 +149,12 @@
     const voiceVal = voiceCfg.model || (Miya.api.ready('voice') ? '已连接' : '未配置');
 
     return [
+      '<p class="st-group">我</p>',
+      '<div class="st-menu">',
+      item('identity', USER_ICON, '我的身份', '名字 · 性别 · 简介 · 设定',
+        (Miya.Identity && Miya.Identity.filled()) ? Miya.Identity.name() : '未填写'),
+      '</div>',
+
       '<p class="st-group">设备</p>',
       '<div class="st-menu">',
       item('general', 'settings', '时钟与桌面', '小时制 · 消息胶囊 · 毛玻璃',
@@ -165,6 +182,126 @@
   }
 
   /* ---------------- 子页 ---------------- */
+  /* ---------------- 我的身份 ---------------- */
+  function idField(key, label, desc, ph, rows) {
+    const v = Miya.Identity.load()[key] || '';
+    const attrs = ' data-idf="' + key + '" placeholder="' + esc(ph || '') + '"';
+    if (rows) {
+      return [
+        '<label class="setting-field">',
+        '  <span class="setting-field-head"><span class="setting-name">' + esc(label) + '</span></span>',
+        '  <textarea class="setting-input st-area" rows="' + rows + '"' + attrs + '>' + esc(v) + '</textarea>',
+        '  <span class="setting-desc">' + esc(desc) + '</span>',
+        '</label>'
+      ].join('');
+    }
+    return [
+      '<label class="setting-field">',
+      '  <span class="setting-field-head"><span class="setting-name">' + esc(label) + '</span></span>',
+      '  <input class="setting-input" type="text"' + attrs + ' value="' + esc(v) + '"',
+      '    autocomplete="off" spellcheck="false">',
+      '  <span class="setting-desc">' + esc(desc) + '</span>',
+      '</label>'
+    ].join('');
+  }
+
+  function identityHTML() {
+    const o = Miya.Identity.ensure();
+    const hasAv = !!o.avatar;
+    const genders = ['保密', '男', '女', '其他'];
+
+    return [
+      '<button class="st-crumb" type="button" data-back>' + SVG('back') + '<span>设置</span></button>',
+
+      '<p class="st-group">头像</p>',
+      '<div class="st-card">',
+      '  <div class="st-av-row">',
+      '    <label class="st-av">',
+      hasAv ? '      <img src="' + esc(o.avatar) + '" alt="">' : '      ' + USER_ICON,
+      '      <input type="file" accept="image/*" data-idavatar hidden>',
+      '    </label>',
+      '    <div class="st-av-side">',
+      '      <span class="setting-name">点方块换头像</span>',
+      '      <span class="setting-desc">裁成方形、压到 400px，只存在这台设备</span>',
+      hasAv ? '      <button class="st-mini" type="button" data-idavatar-clear>移除头像</button>' : '',
+      '    </div>',
+      '  </div>',
+      '</div>',
+
+      '<p class="st-group">基本信息</p>',
+      '<div class="st-card">',
+      idField('name', '名字', '会替换掉各处写死的「(^_^)」，写短，别写成句子', '怎么称呼你'),
+      '  <div class="setting-field">',
+      '    <span class="setting-field-head"><span class="setting-name">性别</span></span>',
+      '    <div class="st-seg">' + genders.map((g) =>
+        '<button class="st-segbtn' + (o.gender === g ? ' is-on' : '') + '" type="button" data-idsex="' + g + '">' +
+        esc(g) + '</button>'
+      ).join('') + '</div>',
+      '    <span class="setting-desc">选「保密」就不把性别写进提示词</span>',
+      '  </div>',
+      '  <div class="st-pair">',
+      idField('age', '年龄', '', '28'),
+      idField('job', '职业', '', '中学老师'),
+      '  </div>',
+      '</div>',
+
+      '<p class="st-group">他们看到的你</p>',
+      '<div class="st-card">',
+      idField('bio', '简介', '客观背景：在做什么、处在什么处境', '住城东，教语文，最近在准备一节公开课', 3),
+      idField('custom', '自定义设定',
+        '相处方式：说话风格、边界、称呼习惯。这段是裸文本，AI 会更当回事',
+        '别主动提我上班的事；我生气的时候会先不说话', 4),
+      '</div>',
+      '<p class="st-note">名字和简介会进每一轮对话的提示词；自定义设定不带标签，更像一条命令。</p>',
+
+      '<div class="st-actions">',
+      '<button class="danger-btn" type="button" data-idclear>清空身份</button>',
+      '</div>',
+      '<p class="st-note">清空后名字回到「(^_^)」，其他字段一并抹掉。聊天记录不受影响。</p>'
+    ].join('');
+  }
+
+  /* 头像：居中裁方形 → 400px → webp */
+  function pickAvatar(file) {
+    if (!file) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const SZ = 400;
+        const cv = document.createElement('canvas');
+        cv.width = SZ;
+        cv.height = SZ;
+        const side = Math.min(img.width, img.height) || 1;
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        cv.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, SZ, SZ);
+
+        let url = '';
+        try { url = cv.toDataURL('image/webp', 0.8); } catch (e) { url = ''; }
+        if (!url || url.indexOf('data:image') !== 0) {
+          try { url = cv.toDataURL('image/jpeg', 0.82); } catch (e) { url = ''; }
+        }
+        if (!url) { Miya.toast('这张图读不出来，换一张'); return; }
+
+        const prev = Miya.Identity.load().avatar || '';
+        Miya.Identity.patch('avatar', url);
+
+        /* localStorage 写失败是静默的，读回来确认一次 */
+        if (Miya.Identity.load().avatar !== url) {
+          Miya.Identity.patch('avatar', prev);
+          Miya.toast('本机空间不够，换一张小一点的图');
+          return;
+        }
+        paint(true);
+        Miya.toast('头像换好了');
+      };
+      img.onerror = () => Miya.toast('这张图读不出来，换一张');
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  }
+
   function generalHTML() {
     const s = Miya.settings;
     return [
@@ -533,6 +670,7 @@
   }
 
   const CONTENT = {
+    identity: identityHTML,
     general: generalHTML,
     chat: chatHTML,
     look: lookHTML,
@@ -934,6 +1072,32 @@
       const back = e.target.closest('[data-back]');
       if (back) { go('main'); return; }
 
+      /* 身份：性别 / 移除头像 / 清空 */
+      const sexBtn = e.target.closest('[data-idsex]');
+      if (sexBtn) {
+        Miya.Identity.patch('gender', sexBtn.dataset.idsex);
+        Miya.$$('[data-idsex]', host).forEach((b) => {
+          b.classList.toggle('is-on', b === sexBtn);
+        });
+        return;
+      }
+      const avClear = e.target.closest('[data-idavatar-clear]');
+      if (avClear) {
+        Miya.Identity.patch('avatar', '');
+        paint(true);
+        Miya.toast('头像已移除');
+        return;
+      }
+      const idClear = e.target.closest('[data-idclear]');
+      if (idClear) {
+        if (window.confirm('清空身份？名字会回到 (^_^)，其他字段一并抹掉。')) {
+          Miya.Identity.save({ name: '(^_^)' });
+          paint(true);
+          Miya.toast('清空了');
+        }
+        return;
+      }
+
       /* 开关 */
       const tg = e.target.closest('[data-toggle]');
       if (tg) {
@@ -1164,6 +1328,16 @@
         return;
       }
 
+      /* 身份字段：同样边打边存，去抖 400ms，没有保存按钮 */
+      const idf = el.closest('[data-idf]');
+      if (idf) {
+        clearTimeout(idf._t);
+        idf._t = setTimeout(() => {
+          Miya.Identity.patch(idf.dataset.idf, idf.value);
+        }, 400);
+        return;
+      }
+
       /* 文本字段：输入即存（去抖 400ms） */
       const input = el.closest('[data-cfg]');
       if (input) {
@@ -1192,6 +1366,10 @@
       }
       if (el.matches('[data-import]')) {
         importAll(el.files && el.files[0]);
+        el.value = '';
+      }
+      if (el.matches('[data-idavatar]')) {
+        pickAvatar(el.files && el.files[0]);
         el.value = '';
       }
     };
