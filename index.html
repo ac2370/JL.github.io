@@ -54,6 +54,12 @@
 
       <!-- ============ 第一页：桌面 ============ -->
       <main id="desktop" class="page page-home is-active">
+        <!-- 顶屏时钟：日期 / 大号时间 / 一句手写 -->
+        <header id="home-clock" aria-label="时间">
+          <p class="hc-date" id="hc-date">12月6日 周日</p>
+          <p class="hc-time" id="hc-time">09:41</p>
+          <p class="hc-line" id="hc-line" data-edit="line">Be with you</p>
+        </header>
         <div id="desktop-main">
           <div id="widget-area"><!-- 小组件由 boot.js 渲染 --></div>
           <div id="app-grid"><!-- 应用图标由 boot.js 渲染 --></div>
@@ -79,22 +85,22 @@
         <span class="mood-star spark" aria-hidden="true">✦</span>
         <span class="mood-star solid" aria-hidden="true">★</span>
 
-        <!-- 三张拍立得 -->
+        <!-- 三张拍立得（点图片换图，长按图注改字） -->
         <div class="polaroids">
           <figure class="polaroid p-left">
             <span class="pin" aria-hidden="true"></span>
-            <img src="https://picsum.photos/seed/stone-carving/240/260?grayscale" alt="" loading="lazy">
-            <figcaption>stone &amp; light</figcaption>
+            <img src="https://picsum.photos/seed/stone-carving/240/260?grayscale" alt="" loading="lazy" data-photo="shot1">
+            <figcaption data-edit="cap1">stone &amp; light</figcaption>
           </figure>
           <figure class="polaroid p-mid">
             <span class="pin" aria-hidden="true"></span>
-            <img src="https://picsum.photos/seed/silent-night/260/260?grayscale" alt="" loading="lazy">
-            <figcaption>The silent night...</figcaption>
+            <img src="https://picsum.photos/seed/silent-night/260/260?grayscale" alt="" loading="lazy" data-photo="shot2">
+            <figcaption data-edit="cap2">The silent night...</figcaption>
           </figure>
           <figure class="polaroid p-right">
             <span class="pin" aria-hidden="true"></span>
-            <img src="https://picsum.photos/seed/chapel-window/240/260?grayscale" alt="" loading="lazy">
-            <figcaption>inside the light</figcaption>
+            <img src="https://picsum.photos/seed/chapel-window/240/260?grayscale" alt="" loading="lazy" data-photo="shot3">
+            <figcaption data-edit="cap3">inside the light</figcaption>
           </figure>
         </div>
 
@@ -105,7 +111,7 @@
           <span class="bubble b-ml">天使的謊話命中註定</span>
           <span class="bubble b-mr">♡ milky kitty 98</span>
 
-          <div class="avatar-big">
+          <div class="avatar-big" role="button" tabindex="0" data-photo="face" aria-label="换成你选的图片">
             <img src="https://picsum.photos/seed/mono-girl/320/320?grayscale" alt="" loading="lazy">
           </div>
 
@@ -218,6 +224,7 @@
 <script src="js/music.js"></script>       <!-- 音乐：本地曲库 + 在线试听 -->
 <script src="js/calendar.js"></script>    <!-- 日历：我 / 每个角色各一本，AI 排一周 + 导出 .ics -->
 <script src="js/device.js"></script>      <!-- 查手机：一台只读的仿真手机，App 内容由模型现编 -->
+<script src="js/market.js"></script>      <!-- 应用市场：装 .html/.zip 小程序，沙盒 iframe 跑，落桌面 -->
 
 </body>
 </html>
