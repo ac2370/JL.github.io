@@ -4591,3 +4591,151 @@ body.has-wall #phone-container{
   background-position:center;
   background-repeat:no-repeat;
 }
+
+/* =========================================================
+   设置 App：接口配置（地址 / 密钥 / 模型 / 生图 / 语音）
+   ========================================================= */
+.st-card > .setting-row,
+.st-card > .setting-field{
+  padding-left:13px;
+  padding-right:13px;
+}
+
+/* 卡片里的小胶囊按钮 */
+.st-mini{
+  flex:none;
+  padding:4px 9px;
+  border-radius:999px;
+  border:1px solid rgba(26,27,29,.14);
+  background:rgba(255,255,255,.82);
+  font:inherit;
+  font-size:10px;
+  letter-spacing:.2px;
+  color:var(--ink-soft);
+  cursor:pointer;
+  transition:background .18s var(--ease);
+}
+.st-mini:active{background:#fff;}
+.st-mini:disabled{opacity:.45;cursor:default;}
+
+/* 多行提示词 */
+.st-area{
+  min-height:64px;
+  line-height:1.6;
+  resize:vertical;
+  font-family:inherit;
+}
+
+/* 模型列表 */
+.st-models{
+  margin-top:8px;
+  border-radius:16px;
+  border:1px solid var(--edge);
+  overflow-y:auto;
+  overflow-x:hidden;
+  max-height:190px;
+  background:rgba(255,255,255,.62);
+  box-shadow:var(--shadow-soft);
+}
+.st-models:empty{display:none;}
+.st-model{
+  display:block;
+  width:100%;
+  padding:9px 12px;
+  border:0;
+  border-bottom:1px solid rgba(26,27,29,.055);
+  background:transparent;
+  font:inherit;
+  font-size:11px;
+  letter-spacing:.2px;
+  color:var(--ink-soft);
+  text-align:left;
+  cursor:pointer;
+}
+.st-model:last-child{border-bottom:0;}
+.st-model:active{background:rgba(255,255,255,.9);}
+.st-model.on{color:var(--ink);background:#fff;font-weight:500;}
+.st-models-tip{
+  padding:10px 12px;
+  font-size:11px;
+  line-height:1.5;
+  color:var(--ink-faint);
+}
+.st-models-tip.is-err{color:#a4453b;}
+
+/* 画幅选择 */
+.st-chips{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+}
+.st-chip{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:3px;
+  padding:11px 4px;
+  border-radius:15px;
+  border:1px solid var(--edge);
+  background:rgba(255,255,255,.66);
+  font:inherit;
+  cursor:pointer;
+  box-shadow:var(--shadow-soft);
+  transition:background .2s var(--ease), border-color .2s var(--ease);
+}
+.st-chip b{font-size:12px;font-weight:500;color:var(--ink);line-height:1;}
+.st-chip span{font-size:9px;color:var(--ink-faint);letter-spacing:.2px;}
+.st-chip.on{background:#26282b;border-color:#26282b;}
+.st-chip.on b{color:#fff;}
+.st-chip.on span{color:rgba(255,255,255,.58);}
+
+/* 测试结果 */
+.st-result:empty{display:none;}
+.st-res{
+  margin-top:10px;
+  padding:10px 12px;
+  border-radius:14px;
+  font-size:11px;
+  line-height:1.6;
+  word-break:break-word;
+}
+.st-res.is-wait{background:rgba(255,255,255,.58);color:var(--ink-faint);}
+.st-res.is-ok{background:rgba(255,255,255,.82);color:var(--ink-soft);box-shadow:var(--shadow-soft);}
+.st-res.is-err{background:rgba(193,68,58,.07);color:#a4453b;}
+.st-res-img{
+  display:block;
+  width:100%;
+  border-radius:16px;
+  border:1px solid var(--edge);
+  box-shadow:var(--shadow-card);
+}
+
+/* 常用服务商地址：横向可滚的小胶囊 */
+.st-pills{
+  display:flex;
+  gap:6px;
+  overflow-x:auto;
+  padding:2px 0 4px;
+  scrollbar-width:none;
+}
+.st-pills::-webkit-scrollbar{display:none;}
+.st-pill{
+  flex:none;
+  padding:6px 11px;
+  border-radius:999px;
+  border:1px solid rgba(26,27,29,.13);
+  background:rgba(255,255,255,.78);
+  font:inherit;
+  font-size:10.5px;
+  letter-spacing:.2px;
+  color:var(--ink-soft);
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease);
+}
+.st-pill:active{background:#fff;}
+.st-pill.on{
+  background:#26282b;
+  border-color:#26282b;
+  color:#fff;
+}
