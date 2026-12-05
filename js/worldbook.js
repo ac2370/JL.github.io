@@ -1,34 +1,416 @@
 /* =========================================================
- * js/worldbook.js
- * 世界书：设定词条。纯本地数据，不涉及 AI 调用。
- * 需要「AI 根据词条生成设定」时，走和聊天同一个后端：
- *   fetch('/.netlify/functions/chat', { method:'POST', body: JSON.stringify({ messages }) })
+ * js/worldbook.js —— 世界书 App（词条 + 世界卷宗）
+ * 数据全部走 js/world.js 的 Miya.World，这里只做编辑界面。
+ * 只有被绑定到角色的书才进提示词；没绑定的书就只是资料。
  * =======================================================*/
 (function () {
   'use strict';
 
-  const WORLD = [
-    { title: '雨天的房间', keys: ['雨', '窗', '毛玻璃'], desc: '房间朝西，下午四点以后光线会变得很软。窗纱一直拉着，只把风放进来。' },
-    { title: '我们的时区', keys: ['时差', '凌晨'], desc: '你那边比这里早两个小时，所以「晚安」总是我先说，最后一句却是你。' },
-    { title: '星星的名字', keys: ['约定', '一万颗'], desc: '没有人真的数过一万颗，但那天我们都假装数完了。' }
-  ];
+  const Miya = window.Miya;
+  if (!Miya) return;
+
+  const esc = (s) => Miya.esc(s == null ? '' : s);
+  const W = () => Miya.World;
+
+  const POS_LABEL = {
+    before_char: '设定前',
+    after_char: '设定后',
+    at_depth: '按深度'
+  };
+
+  const state = {
+    tab: 'books',
+    bookId: '',
+    draft: null,
+    worldId: ''
+  };
+
+  function uid(p) {
+    return p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  }
+
+  /* ---------------- 词条 ---------------- */
+  function bookView() {
+    const books = W().loadBooks();
+    if (!state.bookId && books.length) state.bookId = books[0].id;
+    const book = books.filter((b) => b.id === state.bookId)[0];
+
+    const chips = books.map((b) =>
+      '<button class="wb-chip' + (b.id === state.bookId ? ' is-on' : '') + '" type="button" data-book="' + esc(b.id) + '">' +
+      esc(b.name || '未命名') +
+      '<span>' + ((b.entries || []).length) + '</span></button>'
+    ).join('');
+
+    if (!book) {
+      return [
+        '<div class="wb-bar">' + chips + '<button class="wb-add" type="button" data-newbook>+ 书</button></div>',
+        '<div class="wb-empty">还没有世界书<br><span>建一本，把设定拆成能被关键词唤起的词条。</span></div>'
+      ].join('');
+    }
+
+    const entries = (book.entries || []).map((e, i) => {
+      const title = e.comment || (e.key ? e.key.split(/[,，]/)[0] : '无标题');
+      return [
+        '<article class="wb-card" data-entry="' + i + '">',
+        '  <div class="wb-card-h"><b>' + esc(title) + '</b>',
+        '    <span class="wb-tag">' + esc(POS_LABEL[e.position] || '设定后') + '</span>',
+        e.constant ? '<span class="wb-tag is-on">常驻</span>' : '',
+        e.disable ? '<span class="wb-tag is-off">停用</span>' : '',
+        '  </div>',
+        e.key ? '<div class="wb-k">' + esc(e.key) + '</div>' : '',
+        '  <p class="wb-c">' + esc((e.content || '').slice(0, 90)) + '</p>',
+        '</article>'
+      ].join('');
+    }).join('');
+
+    return [
+      '<div class="wb-bar">' + chips + '<button class="wb-add" type="button" data-newbook>+ 书</button></div>',
+      '<div class="wb-bookname"><b>' + esc(book.name || '未命名') + '</b>',
+      '  <button class="wb-mini" type="button" data-renbook>改名</button>',
+      '  <button class="wb-mini is-danger" type="button" data-delbook>删除这本</button></div>',
+      entries || '<div class="wb-empty">这本还没有词条</div>',
+      '<button class="wb-btn" type="button" data-newentry>+ 新词条</button>'
+    ].join('');
+  }
+
+  /* ---------------- 条目编辑 ---------------- */
+  function entryView() {
+    const d = state.draft;
+    return [
+      '<div class="wb-head"><b>词条</b><button class="wb-txtbtn" type="button" data-back>返回</button></div>',
+      '<div class="wb-form">',
+      '  <label><span>关键词（逗号分隔，命中任意一个就注入）</span>',
+      '    <input type="text" data-f="key" value="' + esc(d.key) + '" placeholder="雨, 窗, 毛玻璃"></label>',
+      '  <label><span>备注（列表里显示的标题）</span>',
+      '    <input type="text" data-f="comment" value="' + esc(d.comment) + '" placeholder="雨天的房间"></label>',
+      '  <label><span>内容（会被塞进提示词）</span>',
+      '    <textarea data-f="content" rows="6" placeholder="房间朝西，下午四点以后光线会变得很软…">' + esc(d.content) + '</textarea></label>',
+      '  <label><span>位置</span>',
+      '    <select data-f="position">' +
+           Object.keys(POS_LABEL).map((k) =>
+             '<option value="' + k + '"' + (d.position === k ? ' selected' : '') + '>' + POS_LABEL[k] + '</option>'
+           ).join('') +
+      '    </select></label>',
+      d.position === 'at_depth'
+        ? '  <label><span>深度（0 = 紧贴最后一条消息）</span><input type="number" data-f="depth" min="0" max="20" value="' + (d.depth || 0) + '"></label>'
+        : '',
+      '  <label class="wb-check"><input type="checkbox" data-f="constant"' + (d.constant ? ' checked' : '') + '> 常驻（不看关键词，每轮都注入）</label>',
+      '  <label class="wb-check"><input type="checkbox" data-f="disable"' + (d.disable ? ' checked' : '') + '> 停用这条</label>',
+      '  <label><span>概率（100 = 必定注入）</span>',
+      '    <input type="number" data-f="probability" min="1" max="100" value="' + (typeof d.probability === 'number' ? d.probability : 100) + '"></label>',
+      '</div>',
+      '<div class="wb-actions">',
+      '  <button class="wb-btn primary" type="button" data-save>保存</button>',
+      d.isNew ? '' : '  <button class="wb-btn ghost is-danger" type="button" data-drop>删除</button>',
+      '</div>'
+    ].join('');
+  }
+
+  /* ---------------- 世界 ---------------- */
+  function worldView() {
+    const groups = W().loadGroups();
+    const people = Miya.ChatPeek ? Miya.ChatPeek.list() : [];
+    const nameOf = (id) => {
+      const p = people.filter((x) => x.id === id)[0];
+      return p ? p.name : '（已删除）';
+    };
+
+    if (state.worldId) {
+      const g = groups.filter((x) => x.id === state.worldId)[0];
+      if (!g) { state.worldId = ''; return worldView(); }
+
+      const members = people.map((p) =>
+        '<label class="wb-member"><input type="checkbox" data-member="' + esc(p.id) + '"' +
+        ((g.memberIds || []).indexOf(p.id) >= 0 ? ' checked' : '') + '> ' + esc(p.name) + '</label>'
+      ).join('') || '<div class="wb-empty">还没有联系人</div>';
+
+      const mates = people.filter((p) => (g.memberIds || []).indexOf(p.id) >= 0);
+      const optHtml = (sel) => mates.map((p, i) =>
+        '<option value="' + esc(p.id) + '"' + (i === sel ? ' selected' : '') + '>' + esc(p.name) + '</option>'
+      ).join('');
+
+      const rels = (g.relations || []).map((r, i) =>
+        '<div class="wb-rel"><span>' + esc(nameOf(r.from)) + ' 是 ' + esc(nameOf(r.to)) + ' 的 ' + esc(r.label) + '</span>' +
+        '<button class="wb-mini is-danger" type="button" data-delrel="' + i + '">×</button></div>'
+      ).join('') || '<div class="wb-empty">还没有关系</div>';
+
+      return [
+        '<div class="wb-head"><b>' + esc(g.name) + '</b><button class="wb-txtbtn" type="button" data-back>返回</button></div>',
+        '<div class="wb-form">',
+        '  <label><span>世界名</span><input type="text" data-g="name" value="' + esc(g.name) + '"></label>',
+        '  <label><span>描述（会写进提示词）</span><textarea data-g="description" rows="3">' + esc(g.description || '') + '</textarea></label>',
+        '</div>',
+        '<p class="wb-title">成员</p>',
+        '<div class="wb-members">' + members + '</div>',
+        '<p class="wb-title">关系</p>',
+        mates.length >= 2
+          ? [
+            '<div class="wb-relform">',
+            '  <select data-rel-a>' + optHtml(0) + '</select><span>是</span>',
+            '  <select data-rel-b>' + optHtml(1) + '</select><span>的</span>',
+            '  <input type="text" data-rel-label placeholder="邻居 / 朋友" maxlength="10">',
+            '  <button class="wb-btn" type="button" data-addrel>添加</button>',
+            '</div>'
+          ].join('')
+          : '<div class="wb-empty">至少放两个人进来才能连关系</div>',
+        '<div class="wb-rels">' + rels + '</div>',
+        '<button class="wb-btn ghost is-danger" type="button" data-delworld>删除这个世界</button>'
+      ].join('');
+    }
+
+    const cards = groups.map((g) =>
+      '<article class="wb-card" data-world="' + esc(g.id) + '">' +
+      '  <div class="wb-card-h"><b>' + esc(g.name) + '</b>' +
+        (g.id === W().DEFAULT_WORLD_ID ? '<span class="wb-tag">默认</span>' : '') + '</div>' +
+      '  <div class="wb-k">' + ((g.memberIds || []).length) + ' 人 · ' + ((g.relations || []).length) + ' 条关系</div>' +
+      (g.description ? '  <p class="wb-c">' + esc(g.description) + '</p>' : '') +
+      '</article>'
+    ).join('');
+
+    return cards + '<button class="wb-btn" type="button" data-newworld>+ 新世界</button>';
+  }
+
+  /* ---------------- 入口 ---------------- */
+  function paint(host) {
+    const body = state.draft ? entryView() : (state.tab === 'books' ? bookView() : worldView());
+
+    host.innerHTML = [
+      '<div class="wb-wrap">',
+      state.draft ? '' : [
+        '<div class="wb-tabs">',
+        '  <button class="wb-tab' + (state.tab === 'books' ? ' is-on' : '') + '" type="button" data-tab="books">词条</button>',
+        '  <button class="wb-tab' + (state.tab === 'worlds' ? ' is-on' : '') + '" type="button" data-tab="worlds">世界</button>',
+        '</div>'
+      ].join(''),
+      body,
+      '</div>'
+    ].join('');
+
+    bind(host);
+  }
+
+  function bind(host) {
+    const q = (s) => host.querySelector(s);
+    const qa = (s) => Array.prototype.slice.call(host.querySelectorAll(s));
+
+    qa('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+      state.tab = b.dataset.tab;
+      state.worldId = '';
+      paint(host);
+    }));
+
+    qa('[data-book]').forEach((b) => b.addEventListener('click', () => {
+      state.bookId = b.dataset.book;
+      paint(host);
+    }));
+
+    const nb = q('[data-newbook]');
+    if (nb) nb.addEventListener('click', () => {
+      const name = window.prompt('这本世界书叫什么', '新世界书');
+      if (name === null) return;
+      const list = W().loadBooks();
+      const book = { id: uid('book'), name: (name || '未命名').trim(), entries: [] };
+      list.push(book);
+      W().saveBooks(list);
+      state.bookId = book.id;
+      paint(host);
+    });
+
+    const rb = q('[data-renbook]');
+    if (rb) rb.addEventListener('click', () => {
+      const list = W().loadBooks();
+      const book = list.filter((b) => b.id === state.bookId)[0];
+      if (!book) return;
+      const name = window.prompt('改名', book.name || '');
+      if (name === null) return;
+      book.name = (name || '未命名').trim();
+      W().saveBooks(list);
+      paint(host);
+    });
+
+    const db = q('[data-delbook]');
+    if (db) db.addEventListener('click', () => {
+      if (!window.confirm('删掉这本世界书？里面的词条会一起没了。')) return;
+      W().saveBooks(W().loadBooks().filter((b) => b.id !== state.bookId));
+      state.bookId = '';
+      paint(host);
+    });
+
+    const ne = q('[data-newentry]');
+    if (ne) ne.addEventListener('click', () => {
+      state.draft = {
+        isNew: true, key: '', comment: '', content: '',
+        position: 'after_char', depth: 4, constant: false, disable: false, probability: 100
+      };
+      paint(host);
+    });
+
+    qa('[data-entry]').forEach((card) => card.addEventListener('click', () => {
+      const list = W().loadBooks();
+      const book = list.filter((b) => b.id === state.bookId)[0];
+      const e = book && book.entries[Number(card.dataset.entry)];
+      if (!e) return;
+      state.draft = Object.assign({ isNew: false, index: Number(card.dataset.entry) }, e);
+      paint(host);
+    }));
+
+    const back = q('[data-back]');
+    if (back) back.addEventListener('click', () => {
+      if (state.draft) { state.draft = null; paint(host); return; }
+      state.worldId = '';
+      paint(host);
+    });
+
+    /* 条目表单 */
+    if (state.draft) {
+      qa('[data-f]').forEach((el) => {
+        const key = el.dataset.f;
+        const read = () => {
+          if (el.type === 'checkbox') state.draft[key] = el.checked;
+          else if (el.type === 'number') state.draft[key] = Number(el.value) || 0;
+          else state.draft[key] = el.value;
+        };
+        el.addEventListener('input', read);
+        el.addEventListener('change', () => { read(); if (key === 'position') paint(host); });
+      });
+
+      const save = q('[data-save]');
+      if (save) save.addEventListener('click', () => {
+        const d = state.draft;
+        if (!(d.content || '').trim()) { Miya.toast('内容不能空'); return; }
+        const list = W().loadBooks();
+        const book = list.filter((b) => b.id === state.bookId)[0];
+        if (!book) return;
+        book.entries = book.entries || [];
+        const clean = {
+          uid: d.uid || uid('e'),
+          key: d.key || '',
+          comment: d.comment || '',
+          content: d.content || '',
+          position: d.position || 'after_char',
+          depth: typeof d.depth === 'number' ? d.depth : 4,
+          constant: !!d.constant,
+          disable: !!d.disable,
+          probability: typeof d.probability === 'number' ? d.probability : 100
+        };
+        if (d.isNew) book.entries.push(clean);
+        else book.entries[d.index] = clean;
+        W().saveBooks(list);
+        state.draft = null;
+        Miya.toast('已保存');
+        paint(host);
+      });
+
+      const drop = q('[data-drop]');
+      if (drop) drop.addEventListener('click', () => {
+        if (!window.confirm('删掉这条词条？')) return;
+        const list = W().loadBooks();
+        const book = list.filter((b) => b.id === state.bookId)[0];
+        book.entries.splice(state.draft.index, 1);
+        W().saveBooks(list);
+        state.draft = null;
+        paint(host);
+      });
+      return;
+    }
+
+    /* 世界列表 */
+    qa('[data-world]').forEach((c) => c.addEventListener('click', () => {
+      state.worldId = c.dataset.world;
+      paint(host);
+    }));
+
+    const nw = q('[data-newworld]');
+    if (nw) nw.addEventListener('click', () => {
+      const name = window.prompt('新世界叫什么', '');
+      if (name === null) return;
+      const list = W().loadGroups();
+      const g = {
+        id: uid('world'), name: (name || '未命名').trim(), description: '',
+        memberIds: [], relations: [], createdAt: Date.now(), updatedAt: Date.now()
+      };
+      list.push(g);
+      W().saveGroups(list);
+      state.worldId = g.id;
+      paint(host);
+    });
+
+    /* 世界详情 */
+    if (state.worldId) {
+      qa('[data-g]').forEach((el) => el.addEventListener('input', () => {
+        const list = W().loadGroups();
+        const g = list.filter((x) => x.id === state.worldId)[0];
+        if (!g) return;
+        g[el.dataset.g] = el.value;
+        g.updatedAt = Date.now();
+        W().saveGroups(list);
+      }));
+
+      qa('[data-member]').forEach((el) => el.addEventListener('change', () => {
+        const list = W().loadGroups();
+        const g = list.filter((x) => x.id === state.worldId)[0];
+        if (!g) return;
+        g.memberIds = g.memberIds || [];
+
+        const id = el.dataset.member;
+        if (el.checked) {
+          /* 一个人只属于一个世界，先从别处摘掉 */
+          list.forEach((x) => {
+            if (x.id !== g.id) x.memberIds = (x.memberIds || []).filter((m) => m !== id);
+          });
+          if (g.memberIds.indexOf(id) < 0) g.memberIds.push(id);
+        } else {
+          g.memberIds = g.memberIds.filter((m) => m !== id);
+          g.relations = (g.relations || []).filter((r) => r.from !== id && r.to !== id);
+        }
+        g.updatedAt = Date.now();
+        W().saveGroups(list);
+        paint(host);
+      }));
+
+      const addRel = q('[data-addrel]');
+      if (addRel) addRel.addEventListener('click', () => {
+        const a = q('[data-rel-a]').value;
+        const b = q('[data-rel-b]').value;
+        const label = (q('[data-rel-label]').value || '').trim();
+        if (!label) { Miya.toast('先写个关系名'); return; }
+        if (a === b) { Miya.toast('不能连自己'); return; }
+
+        const list = W().loadGroups();
+        const g = list.filter((x) => x.id === state.worldId)[0];
+        g.relations = g.relations || [];
+        g.relations.push({ id: uid('rel'), from: a, to: b, label: label });
+        g.updatedAt = Date.now();
+        W().saveGroups(list);
+        paint(host);
+      });
+
+      qa('[data-delrel]').forEach((b) => b.addEventListener('click', () => {
+        const list = W().loadGroups();
+        const g = list.filter((x) => x.id === state.worldId)[0];
+        g.relations.splice(Number(b.dataset.delrel), 1);
+        W().saveGroups(list);
+        paint(host);
+      }));
+
+      const dw = q('[data-delworld]');
+      if (dw) dw.addEventListener('click', () => {
+        if (state.worldId === W().DEFAULT_WORLD_ID) { Miya.toast('默认世界不能删'); return; }
+        if (!window.confirm('删掉这个世界？成员会回到默认世界。')) return;
+        W().saveGroups(W().loadGroups().filter((g) => g.id !== state.worldId));
+        state.worldId = '';
+        paint(host);
+      });
+    }
+  }
 
   Miya.register({
     id: 'worldbook',
     name: '世界书',
     icon: 'worldbook',
-    subtitle: '设定与词条',
+    subtitle: '词条 · 世界',
     render(host) {
-      host.innerHTML = [
-        '<p class="section-title">词条</p>',
-        WORLD.map((w) => [
-          '<article class="glass-card entry">',
-          '  <h3>' + Miya.esc(w.title) + '</h3>',
-          '  <p>' + Miya.esc(w.desc) + '</p>',
-          '  <span class="tagline">' + Miya.esc(w.keys.join(' · ')) + '</span>',
-          '</article>'
-        ].join('')).join('')
-      ].join('');
+      paint(host);
     }
   });
 })();
