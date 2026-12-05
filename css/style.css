@@ -5162,13 +5162,19 @@ body.has-wall #phone-container{
 .ph-vtitle i{font-style:normal;font-size:10.5px;color:#8e8e93;}
 .ph-vstage{
   flex:1;min-height:0;
+  position:relative;
   display:grid;place-items:center;
   padding:0 2px;
   background:#fff;
   touch-action:pan-y;
   overflow:hidden;
 }
+/* 绝对定位 + margin:auto：百分比高度相对确定的容器计算，
+   图片无论横竖、长图还是小图都按自身比例完整呈现，不放大、不裁切 */
 .ph-vstage img{
+  position:absolute;
+  inset:0;
+  margin:auto;
   max-width:100%;
   max-height:100%;
   width:auto;
