@@ -80,7 +80,7 @@ window.APP_CONFIG = {
   },
 
   /* ---------- 桌面图标（按 id 引用已注册的应用，顺序即显示顺序） ---------- */
-  desktopApps: ['diary', 'theater', 'bridge', 'music', 'nest', 'beautify'],
+  desktopApps: ['diary', 'theater', 'bridge', 'music', 'nest', 'market'],
 
   /* ---------- 桌面第二排（四列小图标） ---------- */
   desktopApps2: ['calendar', 'weather', 'memo', 'device'],
@@ -257,14 +257,20 @@ window.APP_CONFIG = {
     },
     getApp(id) { return registry.get(id); },
     listApps() { return Array.from(registry.values()); },
+    unregister(id) { registry.delete(id); },
 
-    openApp(id) {
+    openApp(id, back) {
+      /* back：打开后按返回键回到哪一页，例如从应用市场进小程序就回市场 */
+      Miya._backTo = (typeof back === 'string' && back) ? back : '';
       const next = '#/app/' + id;
       if (location.hash === next) mountApp(id, '');
       else location.hash = next;
     },
     closeApp() {
-      if (location.hash && location.hash !== '#/') location.hash = '#/';
+      const back = Miya._backTo || '';
+      Miya._backTo = '';
+      const home = back || '#/';
+      if (location.hash && location.hash !== home) location.hash = home;
       else unmountApp();
     },
     refreshDesktop() { renderDesktop(); },
@@ -318,7 +324,12 @@ window.APP_CONFIG = {
   }
 
   function iconHTML(app) {
-    return ICONS[app.icon || app.id] || ICONS.app;
+    const key = app.icon || app.id;
+    /* 自定义 App 的图标是 dataURL（装的时候从包里取或生成的），直接当图片用 */
+    if (typeof key === 'string' && key.indexOf('data:') === 0) {
+      return '<img class="icon-img" src="' + String(key).replace(/"/g, '&quot;') + '" alt="">';
+    }
+    return ICONS[key] || ICONS.app;
   }
 
   function appButtonHTML(app, variant) {
@@ -815,35 +826,8 @@ window.APP_CONFIG = {
     }
   });
   /* ============ 美化 ============ */
-  const THEMES = [
-    { name: '窗纱灰', desc: '默认 · 半透白玻璃', on: true },
-    { name: '月白', desc: '更亮、更干净', on: false },
-    { name: '墨黑', desc: '夜间低亮', on: false }
-  ];
-  Miya.register({
-    id: 'beautify',
-    name: '美化',
-    icon: 'beautify',
-    subtitle: '外观与主题',
-    render(host) {
-      host.innerHTML = html([
-        '<p class="section-title">主题</p>',
-        THEMES.map((t) => html([
-          '<div class="glass-card server-row">',
-          '  <span class="dot' + (t.on ? ' on' : '') + '"></span>',
-          '  <span class="server-main"><span class="server-name">' + Miya.esc(t.name) + '</span><span class="server-desc">' + Miya.esc(t.desc) + '</span></span>',
-          '  <span class="tagline">' + (t.on ? '使用中' : '切换') + '</span>',
-          '</div>'
-        ])).join(''),
-        '<p class="section-title">细节</p>',
-        '<div class="glass-card entry">',
-        '  <h3>玻璃质感</h3>',
-        '  <p>背景模糊 20px · 饱和度 135% · 顶部高光 1px</p>',
-        '  <span class="tagline">改 css/base.css 的 --edge 变量即可全局生效</span>',
-        '</div>'
-      ]);
-    }
-  });
+  /* 原来这里有个只换主题名的占位页，桌面上那个位置现在换成了应用市场。
+     要真的做主题，改 css 里的 --edge / --glass-* 变量，别再放一个空壳。 */
 
   /* ============ 日历 ============ */
   Miya.register({
@@ -909,29 +893,8 @@ window.APP_CONFIG = {
   });
 
   /* ============ 应用市场 ============ */
-  const MARKET = [
-    { name: '白噪音', desc: '雨声 / 风扇 / 夜车', tag: '获取' },
-    { name: '手帐', desc: '胶带与贴纸', tag: '获取' },
-    { name: '便签', desc: '贴在桌面上的小纸片', tag: '已安装' }
-  ];
-  Miya.register({
-    id: 'market',
-    name: '应用市场',
-    icon: 'market',
-    subtitle: '给这个小手机加点东西',
-    render(host) {
-      host.innerHTML = html([
-        '<p class="section-title">推荐</p>',
-        MARKET.map((m) => html([
-          '<div class="glass-card server-row">',
-          '  <span class="server-main"><span class="server-name">' + Miya.esc(m.name) + '</span><span class="server-desc">' + Miya.esc(m.desc) + '</span></span>',
-          '  <span class="tagline">' + Miya.esc(m.tag) + '</span>',
-          '</div>'
-        ])).join(''),
-        '<p class="empty-hint">示例商店页，接入真实安装逻辑时改 MARKET 数据</p>'
-      ]);
-    }
-  });
+  /* 真的在 js/market.js：从 .html / .zip 装小程序，沙盒 iframe 里跑，
+     装完落到桌面。这个文件里不再放占位数据了。 */
 
   /* ============ 查手机 ============ */
   Miya.register({
