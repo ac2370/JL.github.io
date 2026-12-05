@@ -21,7 +21,10 @@
 
   var esc = Miya.esc || function (s) { return String(s == null ? '' : s); };
   var pad = Miya.pad || function (n) { return String(n).padStart(2, '0'); };
-  var ME_NAME = '(^_^)';
+  /* 名字跟着「设置 → 我的身份」走，别在这里写死 */
+  function meName() {
+    return (Miya && Miya.Identity) ? Miya.Identity.name() : '(^_^)';
+  }
   var MAX_BLOCKS = 8;
 
   /* ======================= 图标 ======================= */
@@ -548,6 +551,10 @@
     if (c && c.personality) lines.push('【性格】\n' + c.personality);
     if (c && c.briefPersona) lines.push('【关系摘要】\n' + c.briefPersona);
 
+    /* 用户自己的身份卡，和聊天那头用同一份 */
+    var meCard = (Miya.Identity && Miya.Identity.prompt) ? Miya.Identity.prompt() : '';
+    if (meCard) lines.push(meCard);
+
     /* 世界书：和聊天用同一套订阅，只取激活条目 */
     try {
       var W = Miya.World;
@@ -576,7 +583,7 @@
 
     /* 她记得的事 */
     var memoText = String((c && c.memo && c.memo.text) || '').trim();
-    if (memoText) lines.push('【{P}记得的关于「' + ME_NAME + '」的事】\n' + memoText);
+    if (memoText) lines.push('【{P}记得的关于「' + meName() + '」的事】\n' + memoText);
 
     /* 你们最近说过的话 */
     try {
@@ -585,7 +592,7 @@
       var talk = msgs.filter(function (m) {
         return m && m.type !== 'system' && m.text;
       }).slice(-8).map(function (m) {
-        return (m.from === 'me' ? ME_NAME : name) + '：' + String(m.text).replace(/\s+/g, ' ').slice(0, 60);
+        return (m.from === 'me' ? meName() : name) + '：' + String(m.text).replace(/\s+/g, ' ').slice(0, 60);
       });
       if (talk.length) {
         lines.push('【你们最近说过的话】\n' + talk.join('\n'));
@@ -597,7 +604,7 @@
       '1. 写的是这个人自己留下的东西，不要写成小说旁白，也不要解释你在做什么。',
       '2. 内容要跟上面的处境对得上：{P}最近在忙什么、和谁有来往、有没有钱上的压力，' +
         '都该在某个 App 里露出一点痕迹，前后别打架。',
-      '3. 但别把所有 App 都写成关于「' + ME_NAME + '」的——大部分是{P}自己的生活，' +
+      '3. 但别把所有 App 都写成关于「' + meName() + '」的——大部分是{P}自己的生活，' +
         '你只是刚好翻到了。'
     ].join('\n'));
 
@@ -657,7 +664,7 @@
       '要求：',
       '1. 这是「' + (c.name || '这个人') + '」的手机，内容要像{P}本人会留下的痕迹，别写成通用模板。',
       '2. 不要出现「用户」「玩家」「角色」这类词，也不要解说这是生成的内容。',
-      '3. 不要提到我的名字' + (ME_NAME ? '（' + ME_NAME + '）' : '') + '，除非内容本身就是写给我的。',
+      '3. 不要提到我的名字' + (meName() ? '（' + meName() + '）' : '') + '，除非内容本身就是写给我的。',
       '4. 宁可少写几条，也不要凑数；能看出具体时间和地点的那条，比五条泛泛而谈的有用。'
     ];
     if (prev && prev.summary) {
