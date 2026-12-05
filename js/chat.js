@@ -167,7 +167,15 @@
   /* Miya.store 内部会加 miya. 前缀，这里只写后半段 */
   const KEY = 'chat.contacts.v5';
   const REQ_KEY = 'chat.requests.v1';
-  const ME = { id: 'me', name: '(^_^)', face: '我' };
+  /* 名字跟着「设置 → 我的身份」走。用取值器，免得模块加载时就把名字定死，
+     用户在设置里改完不用重进应用 */
+  const ME = {
+    id: 'me',
+    face: '我',
+    get name() {
+      return (window.Miya && window.Miya.Identity) ? window.Miya.Identity.name() : '(^_^)';
+    }
+  };
 
   const esc = (s) => Miya.esc(s == null ? '' : s);
   const nowText = () => Miya.hhmm(new Date());
@@ -3195,7 +3203,10 @@
     }
 
     const side = m.from === 'me' ? 'me' : 'them';
-    const ava = side === 'me' ? '<span class="oq-face is-a">' + esc(ME.face) + '</span>' : avatar(c);
+    const meAv = (window.Miya && Miya.Identity && Miya.Identity.avatar()) || '';
+    const ava = side === 'me'
+      ? '<span class="oq-face is-a">' + (meAv ? '<img class="oq-face-img" src="' + esc(meAv) + '" alt="">' : esc(ME.face)) + '</span>'
+      : avatar(c);
 
     let inner = '';
     if (m.type === 'voice') {
