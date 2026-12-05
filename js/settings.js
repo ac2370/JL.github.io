@@ -694,13 +694,25 @@
     return map[d.error] || String(d.message || d.error || fallback || '未知错误');
   }
 
-  /* GET {base}/models，走 Function 转发（顺带绕开浏览器的跨域限制） */
+  /* 地址清洗：粘贴时重复两遍会拼成 a/v1https://a/v1，只留头一份 */
+  function normBase(v) {
+    let s = String(v == null ? '' : v).trim().replace(/\s+/g, '');
+    const first = s.search(/https?:\/\//i);
+    if (first < 0) return s.replace(/\/+$/, '');
+    s = s.slice(first);
+    return s.split(/(?=https?:\/\/)/i)[0].replace(/\/+$/, '');
+  }
+
+  /* GET {base}/models：先浏览器直连（预览里也能用），不行再走 Function 转发 */
   function pullModels(kind, btn) {
     const c = Miya.api.get(kind);
     const box = S.host ? S.host.querySelector('[data-models="' + kind + '"]') : null;
     if (!box) return;
 
-    if (!String(c.baseUrl || '').trim() || !String(c.apiKey || '').trim()) {
+    const base = normBase(c.baseUrl);
+    const key = String(c.apiKey || '').trim();
+
+    if (!base || !key) {
       Miya.toast('先填 API 地址和密钥');
       return;
     }
@@ -710,37 +722,62 @@
     btn.disabled = true;
     box.innerHTML = '<div class="st-models-tip">正在请求 /models…</div>';
 
-    fetch(FN, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'models', api: c })
-    })
-      .then((r) => r.json().catch(() => null))
-      .then((d) => {
-        btn.textContent = old;
-        btn.disabled = false;
+    const back = () => { btn.textContent = old; btn.disabled = false; };
 
-        if (!d || d.error) {
-          box.innerHTML = '<div class="st-models-tip is-err">' + esc(errText(d, '拉取失败')) + '</div>';
-          return;
-        }
+    const show = (ids) => {
+      back();
+      box.innerHTML = ids.map((id) =>
+        '<button class="st-model' + (id === c.model ? ' on' : '') + '" type="button"' +
+        ' data-pick-model data-kind="' + kind + '" data-id="' + esc(id) + '">' + esc(id) + '</button>'
+      ).join('');
+    };
 
-        const list = Array.isArray(d.models) ? d.models : [];
-        if (!list.length) {
-          box.innerHTML = '<div class="st-models-tip is-err">接口没返回任何模型</div>';
-          return;
-        }
+    const pickIds = (d) => {
+      const list = (d && Array.isArray(d.data)) ? d.data : (Array.isArray(d) ? d : []);
+      return list
+        .map((x) => (typeof x === 'string' ? x : (x && (x.id || x.name)) || ''))
+        .filter((x) => !!x)
+        .slice(0, 400);
+    };
 
-        box.innerHTML = list.map((id) =>
-          '<button class="st-model' + (id === c.model ? ' on' : '') + '" type="button"' +
-          ' data-pick-model data-kind="' + kind + '" data-id="' + esc(id) + '">' + esc(id) + '</button>'
-        ).join('');
+    const viaFunction = () => {
+      fetch(FN, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'models', api: c })
       })
-      .catch(() => {
-        btn.textContent = old;
-        btn.disabled = false;
-        box.innerHTML = '<div class="st-models-tip is-err">请求失败，检查地址和网络</div>';
-      });
+        .then((r) => r.json().catch(() => null))
+        .then((d) => {
+          back();
+          if (!d || d.error) {
+            box.innerHTML = '<div class="st-models-tip is-err">' + esc(errText(d, '拉取失败')) + '</div>';
+            return;
+          }
+          const list = Array.isArray(d.models) ? d.models : [];
+          if (!list.length) {
+            box.innerHTML = '<div class="st-models-tip is-err">接口没返回任何模型</div>';
+            return;
+          }
+          show(list);
+        })
+        .catch(() => {
+          back();
+          box.innerHTML = '<div class="st-models-tip is-err">请求失败，检查地址和网络</div>';
+        });
+    };
+
+    const direct = /\/models$/i.test(base) ? base : base + '/models';
+
+    fetch(direct, { method: 'GET', headers: { Authorization: 'Bearer ' + key } })
+      .then((r) => r.json().catch(() => null).then((d) => ({ ok: r.ok, status: r.status, d: d })))
+      .then((res) => {
+        if (res.ok) {
+          const ids = pickIds(res.d);
+          if (ids.length) { show(ids); return; }
+        }
+        viaFunction();
+      })
+      .catch(() => { viaFunction(); });
   }
 
   /* 对话接口连通性 */
@@ -1105,11 +1142,16 @@
         c[key] = (key === 'seed') ? (fd.value === '' ? '' : Number(fd.value)) : fd.value;
         Miya.api.set(kind, c);
 
-        /* 地址变了就重新点亮对应的服务商 */
+        /* 地址变了就重新点亮对应的服务商；顺手清掉重复粘贴 */
         if (key === 'baseUrl') {
-          const cur = String(fd.value || '').replace(/\/+$/, '');
+          const clean = normBase(fd.value);
+          if (clean !== fd.value) {
+            fd.value = clean;
+            c.baseUrl = clean;
+            Miya.api.set(kind, c);
+          }
           Miya.$$('[data-prov="' + kind + '"]', host).forEach((b) => {
-            b.classList.toggle('on', !!cur && b.dataset.url === cur);
+            b.classList.toggle('on', !!clean && b.dataset.url === clean);
           });
         }
 
@@ -1160,6 +1202,14 @@
     S.host = host;
     S.page = 'main';
     S.scroll = {};
+    /* 打开设置时顺手把以前粘重复的地址清一遍 */
+    ['chat', 'image', 'voice'].forEach((k) => {
+      const c = Miya.api.get(k);
+      if (c && c.baseUrl) {
+        const n = normBase(c.baseUrl);
+        if (n !== c.baseUrl) { c.baseUrl = n; Miya.api.set(k, c); }
+      }
+    });
     paint(false);
     bind(host);
   }
