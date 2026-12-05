@@ -181,12 +181,43 @@ window.APP_CONFIG = {
     /* 壁纸：有就铺到外壳上，没有就还原成原来的磨砂渐变 */
     const wall = settings.wall || '';
     document.body.classList.toggle('has-wall', !!wall);
-    if (wall) document.body.style.setProperty('--wall-img', 'url("' + wall + '")');
-    else document.body.style.removeProperty('--wall-img');
+    if (wall) {
+      document.body.style.setProperty('--wall-img', 'url("' + wall + '")');
+      detectWallTone(wall);
+    } else {
+      document.body.style.removeProperty('--wall-img');
+      document.body.classList.remove('wall-dark');
+    }
 
     const ampm = $('#ampm');
     if (ampm) ampm.style.display = settings.hour12 ? '' : 'none';
     renderClock();
+  }
+
+  /* 壁纸是深是浅，决定文字用黑还是白（缩到 8×8 取平均亮度） */
+  function detectWallTone(src) {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 8;
+        c.height = 8;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0, 8, 8);
+        const d = g.getImageData(0, 0, 8, 8).data;
+        let sum = 0;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          n++;
+        }
+        document.body.classList.toggle('wall-dark', n > 0 && sum / n < 142);
+      } catch (e) {
+        document.body.classList.remove('wall-dark');
+      }
+    };
+    img.onerror = () => document.body.classList.remove('wall-dark');
+    img.src = src;
   }
 
   /* ---------------- 时钟 ---------------- */
@@ -209,6 +240,14 @@ window.APP_CONFIG = {
     $clock.textContent = text;
     $('#ymd').textContent = d.getFullYear() + '.' + pad(d.getMonth() + 1) + '.' + pad(d.getDate());
     $('#weekday').textContent = WEEK[d.getDay()];
+
+    /* 桌面顶屏时钟：大号数字 + 月日星期 */
+    const big = $('#hc-time');
+    if (big) big.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    const bigDate = $('#hc-date');
+    if (bigDate) {
+      bigDate.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + WEEK[d.getDay()].replace('星期', '周');
+    }
   }
 
   /* ---------------- 接口配置（对话 / 生图 / 语音） ----------------
@@ -297,28 +336,107 @@ window.APP_CONFIG = {
   }
 
   /* ---------------- 桌面渲染 ---------------- */
+  /* ---------------- 桌面卡片：本地内容 + 纪念日 ---------------- */
+  const HOME_KEY = 'home.card.v1';
+
+  function ymdOf(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  function homeCard() {
+    const raw = store.get(HOME_KEY, null) || {};
+    const out = {
+      since: typeof raw.since === 'string' ? raw.since : '',
+      note: typeof raw.note === 'string' ? raw.note : '',
+      line: typeof raw.line === 'string' && raw.line ? raw.line : 'Be with you',
+      photoA: '',
+      photoB: '',
+      shot1: '',
+      shot2: '',
+      shot3: '',
+      face: '',
+      cap1: '',
+      cap2: '',
+      cap3: ''
+    };
+    ['photoA', 'photoB', 'shot1', 'shot2', 'shot3', 'face', 'cap1', 'cap2', 'cap3'].forEach((k) => {
+      if (typeof raw[k] === 'string') out[k] = raw[k];
+    });
+    return out;
+  }
+
+  function saveHomeCard(patch) {
+    const next = Object.assign(homeCard(), patch || {});
+    store.set(HOME_KEY, next);
+    return next;
+  }
+
+  /* 日历里勾了「显示在主屏幕」的纪念日：取离今天最近的一条过去日期，没有就取最近的将来 */
+  function annivOf() {
+    const all = store.get('calendar.plans.v1', null);
+    if (!all || typeof all !== 'object') return null;
+    const today = ymdOf(new Date());
+    let past = null;
+    let future = null;
+    Object.keys(all).forEach((owner) => {
+      const weeks = all[owner];
+      if (!weeks || typeof weeks !== 'object') return;
+      Object.keys(weeks).forEach((ws) => {
+        const box = weeks[ws];
+        const items = Array.isArray(box) ? box : (box && Array.isArray(box.items) ? box.items : null);
+        if (!items) return;
+        items.forEach((it) => {
+          if (!it || it.kind !== 'anniv' || it.show === false || !it.date) return;
+          if (it.date <= today) {
+            if (!past || it.date > past.date) past = it;
+          } else if (!future || it.date < future.date) future = it;
+        });
+      });
+    });
+    return past || future || null;
+  }
+
+  function daysSince(dateStr) {
+    const a = new Date(String(dateStr) + 'T00:00:00');
+    if (isNaN(a.getTime())) return 0;
+    const b = new Date();
+    b.setHours(0, 0, 0, 0);
+    return Math.max(0, Math.round((b - a) / 86400000));
+  }
+
+  function annivDays() {
+    const a = annivOf();
+    if (a && a.date) return daysSince(a.date);
+    return Number((CFG.widget && CFG.widget.days) || 0);
+  }
+
   function widgetHTML() {
     const w = CFG.widget || {};
-    const note = esc(w.note || '').split('\\n').join('<br>').split('\n').join('<br>');
+    const card = homeCard();
+    const anniv = annivOf();
+    const since = (anniv && anniv.date) ? anniv.date : (card.since || w.since || '');
+    const note = esc(card.note || w.note || '').split('\\n').join('<br>').split('\n').join('<br>');
+    const photoA = card.photoA ? '<img src="' + card.photoA.replace(/"/g, '&quot;') + '" alt="">' : '';
+    const photoB = card.photoB ? '<img src="' + card.photoB.replace(/"/g, '&quot;') + '" alt="">' : '';
     return [
       '<article class="glass-card widget-anniv">',
       '  <div class="anniv-top">',
-      '    <span class="avatar avatar-a"></span>',
+      '    <span class="avatar avatar-a' + (card.photoA ? ' has-photo' : '') + '" role="button" tabindex="0" data-photo="photoA" aria-label="换成你选的图片">' + photoA + '</span>',
       '    <div class="wave">',
-      '      <span class="since">' + esc(w.since || '') + '</span>',
+      '      <span class="since' + (anniv ? ' is-locked' : '') + '"' + (anniv ? '' : ' data-edit="since"') + '>' + esc(since) + '</span>',
       '      <svg viewBox="0 0 80 20" preserveAspectRatio="none" aria-hidden="true">',
       '        <path d="M1 10 H30 l3 -7 l4.5 14 l4 -11 l3 4 H79" fill="none" stroke="#9aa0a6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>',
       '        <circle cx="1" cy="10" r="1.4" fill="#b9bec3"/>',
       '        <circle cx="79" cy="10" r="1.4" fill="#b9bec3"/>',
       '      </svg>',
       '    </div>',
-      '    <span class="avatar avatar-b"></span>',
+      '    <span class="avatar avatar-b' + (card.photoB ? ' has-photo' : '') + '" role="button" tabindex="0" data-photo="photoB" aria-label="换成你选的图片">' + photoB + '</span>',
       '  </div>',
       '  <div class="anniv-count">',
       '    <span class="num" data-days>0</span>',
       '    <span class="unit">Days<br>Together</span>',
       '  </div>',
-      '  <p class="anniv-note">' + note + '</p>',
+      '  <p class="anniv-note" data-edit="note">' + note + '</p>',
       '</article>'
     ].join('');
   }
@@ -372,6 +490,8 @@ window.APP_CONFIG = {
     if (!grid || !dock) return;
 
     if (widgetArea) widgetArea.innerHTML = widgetHTML();
+    const line = $('#hc-line');
+    if (line && !line.isContentEditable) line.textContent = homeCard().line;
     grid.innerHTML = collectApps(CFG.desktopApps).map((a) => appButtonHTML(a, 'app')).join('');
     const grid2 = $('#app-grid-2');
     if (grid2) grid2.innerHTML = collectApps(CFG.desktopApps2).map((a) => appButtonHTML(a, 'app')).join('');
@@ -387,7 +507,7 @@ window.APP_CONFIG = {
   function animateDays() {
     const node = $('[data-days]');
     if (!node) return;
-    const target = Number((CFG.widget && CFG.widget.days) || 0);
+    const target = annivDays();
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       node.textContent = target;
       return;
@@ -490,15 +610,170 @@ window.APP_CONFIG = {
     const back = $('#app-back');
     if (back) back.addEventListener('click', () => Miya.closeApp());
 
+    bindHomeEditing();
     window.addEventListener('hashchange', route);
+  }
+
+  /* ---------------- 桌面卡片：换图 / 长按改字 ---------------- */
+  /* 图片压到 320px 正方形，存成 dataURL，避免把 localStorage 占满 */
+  function shrinkImage(file, size) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onerror = reject;
+      fr.onload = () => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = size;
+          c.height = size;
+          const g = c.getContext('2d');
+          const side = Math.min(img.width, img.height);
+          const sx = (img.width - side) / 2;
+          const sy = (img.height - side) / 2;
+          g.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          try {
+            resolve(c.toDataURL('image/jpeg', 0.86));
+          } catch (err) {
+            reject(err);
+          }
+        };
+        img.src = String(fr.result);
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function pickPhoto(key) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.addEventListener('change', () => {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      const big = key === 'shot1' || key === 'shot2' || key === 'shot3' || key === 'face';
+      shrinkImage(f, big ? 640 : 320).then((data) => {
+        const patch = {};
+        patch[key] = data;
+        saveHomeCard(patch);
+        refreshHome();
+        toast('换好了');
+      }).catch(() => toast('这张图读不出来'));
+    });
+    input.click();
+  }
+
+  /* 第二页的图（拍立得 / 大头像）是静态节点，换图后把 src 顶上去 */
+  function applyHomePhotos() {
+    const card = homeCard();
+    $$('[data-photo]').forEach((el) => {
+      const key = el.dataset.photo;
+      if (!key || key === 'photoA' || key === 'photoB') return;
+      const val = card[key];
+      if (!val) return;
+      const img = el.tagName === 'IMG' ? el : el.querySelector('img');
+      if (img) img.src = val;
+      el.classList.add('has-photo');
+    });
+    ['cap1', 'cap2', 'cap3'].forEach((k) => {
+      const el = $('[data-edit="' + k + '"]');
+      if (el && card[k] && !el.isContentEditable) el.textContent = card[k];
+    });
+  }
+
+  /* 改完桌面卡片只重画这一块，别整页闪 */
+  function refreshHome() {
+    const widgetArea = $('#widget-area');
+    if (widgetArea) widgetArea.innerHTML = widgetHTML();
+    const days = $('[data-days]');
+    if (days) days.textContent = annivDays();
+    const line = $('#hc-line');
+    if (line && !line.isContentEditable) line.textContent = homeCard().line;
+    applyHomePhotos();
+  }
+
+  /* 长按 480ms 进入原地编辑，回车或失焦保存 */
+  function startEdit(node) {
+    const field = node.dataset.edit;
+    if (!field) return;
+    if (node.isContentEditable) return;
+    node.classList.add('is-editing');
+    node.setAttribute('contenteditable', 'plaintext-only');
+    node.focus();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    const finish = (save) => {
+      node.removeEventListener('keydown', onKey);
+      node.removeEventListener('blur', onBlur);
+      node.removeAttribute('contenteditable');
+      node.classList.remove('is-editing');
+      if (!save) { refreshHome(); return; }
+      /* 短句那行有 text-transform:uppercase，innerText 会被转成大写，只有多行的 note 才用 innerText */
+      const raw = field === 'note' ? (node.innerText || '') : (node.textContent || '');
+      const text = raw.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      const patch = {};
+      patch[field] = text;
+      if (field === 'line' && !text) patch.line = 'Be with you';
+      saveHomeCard(patch);
+      refreshHome();
+      toast('改好了');
+    };
+    const onKey = (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
+      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    };
+    const onBlur = () => finish(true);
+    node.addEventListener('keydown', onKey);
+    node.addEventListener('blur', onBlur);
+  }
+
+  function bindHomeEditing() {
+    let timer = null;
+    let longPressed = false;
+    const host = $('#desktop');
+
+    document.addEventListener('pointerdown', (e) => {
+      const node = e.target.closest && e.target.closest('[data-edit]');
+      if (!node || node.isContentEditable) return;
+      longPressed = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        longPressed = true;
+        startEdit(node);
+      }, 480);
+    });
+
+    document.addEventListener('pointerup', () => clearTimeout(timer));
+    document.addEventListener('pointercancel', () => clearTimeout(timer));
+
+    document.addEventListener('click', (e) => {
+      if (longPressed) { longPressed = false; return; }
+      const photo = e.target.closest && e.target.closest('[data-photo]');
+      if (photo) { e.preventDefault(); pickPhoto(photo.dataset.photo); }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const photo = e.target.closest && e.target.closest('[data-photo]');
+      if (photo && e.key === 'Enter') { e.preventDefault(); pickPhoto(photo.dataset.photo); }
+    });
+
+    /* 日历那边存了新的纪念日，回到桌面要重算天数 */
+    window.addEventListener('miya:anniv-updated', () => {
+      if (host) renderDesktop();
+    });
   }
 
   /* ---------------- 启动 ---------------- */
   function boot() {
     applySettings();
     renderDesktop();
+    applyHomePhotos();
     bindEvents();
-    setInterval(renderClock, 10000);
+    setInterval(renderClock, 5000);
     route();
 
     const splash = $('#splash-screen');
