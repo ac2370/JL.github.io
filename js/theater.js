@@ -268,6 +268,7 @@
     var live = liveSessions();
     var head = [
       '<header class="th-head">',
+      '  <button class="th-quit" type="button" data-quit aria-label="返回桌面">' + IC.back + '</button>',
       '  <div class="th-head-l">',
       '    <h1>剧场</h1>',
       '    <p>' + (live.length ? live.length + ' 场在演' : '挑一部，开场') + '</p>',
@@ -755,6 +756,10 @@
       b.addEventListener('click', function () { S.ov = ''; paint(); });
     });
 
+    /* 首页返回桌面 */
+    var quit = root.querySelector('[data-quit]');
+    if (quit) quit.addEventListener('click', function () { Miya.closeApp(); });
+
     /* 场景顶栏 */
     var back = root.querySelector('[data-back]');
     if (back) back.addEventListener('click', function () {
@@ -826,10 +831,12 @@
   function syncShell() {
     var shell = document.getElementById('app-view-container');
     if (!shell) return;
-    /* 日记 / 备忘录 / 剧场 共用一套全屏外壳，谁在里面就都算全屏 */
+    /* 三个全屏 App 共用一套外壳：谁的页面自己标了 is-full，外壳才铺满。
+       这里统一查三种页面，是为了让三个模块不管谁最后跑，结论都一样。 */
     var app = shell.querySelector('.dy-app, .mm-app, .th-app');
     var host = app ? app.parentElement : null;
-    shell.classList.toggle('is-full', !!host);
+    var full = !!host && host.classList.contains('is-full');
+    shell.classList.toggle('is-full', full);
     shell.classList.toggle('is-theater', !!shell.querySelector('.th-app'));
   }
 
