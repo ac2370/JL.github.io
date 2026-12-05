@@ -6025,8 +6025,15 @@ body.has-wall #phone-container{
 }
 
 /* 首页 */
-.th-head{flex:none;padding:26px 20px 12px;background:#fbfbfc;}
-.th-head h1{font-size:27px;line-height:1.15;letter-spacing:1.5px;font-weight:700;color:#1d1d21;}
+.th-head{flex:none;display:flex;align-items:flex-start;gap:0;padding:16px 20px 12px 8px;background:#fbfbfc;}
+.th-head-l{flex:1;min-width:0;}
+.th-quit{
+  flex:none;width:36px;height:36px;margin-top:0;display:grid;place-items:center;
+  border:0;background:transparent;color:#2a2a30;cursor:pointer;
+}
+.th-quit svg{width:19px;height:19px;}
+.th-quit:active{opacity:.5;}
+.th-head h1{font-size:27px;line-height:1.15;margin:0;padding-top:2px;letter-spacing:1.5px;font-weight:700;color:#1d1d21;}
 .th-head p{margin-top:6px;font-size:11.5px;letter-spacing:.4px;color:#9a9aa1;}
 .th-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 14px 28px;}
 .th-sec{margin:16px 4px 10px;font-size:10px;letter-spacing:1.6px;color:#a6a6ad;}
