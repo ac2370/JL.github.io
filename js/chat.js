@@ -1548,7 +1548,8 @@
       '  <div class="oq-compose">',
       '    <form class="oq-field" data-form>',
       '      <input type="text" name="text" placeholder="发消息…" autocomplete="off" maxlength="200">',
-      '      <button class="oq-send" type="submit" aria-label="发送">' + sendIcon() + '</button>',
+      '      <button class="oq-reply" type="button" data-reply aria-label="让对方回一条" title="让对方回一条">' + replyIcon() + '</button>',
+      '      <button class="oq-send" type="submit" aria-label="发送" title="发送">' + sendIcon() + '</button>',
       '    </form>',
       '    <div class="oq-tools">',
       '      <button class="oq-tool" type="button" data-act="voice" aria-label="语音">' + micIcon() + '</button>',
@@ -1638,6 +1639,7 @@
 
     const formEl = host.querySelector('[data-form]');
     const inp = formEl.querySelector('input');
+    const replyBtn = host.querySelector('[data-reply]');
     const barEl = host.querySelector('[data-bar]');
     const panelEl = host.querySelector('[data-panel]');
     const pickEl = host.querySelector('[data-pickimg]');
@@ -1697,7 +1699,7 @@
         }
         return;
       }
-      requestReply();
+      /* 发出去就完了，回不回由输入框右边那个「让对方回一条」决定 */
     }
 
     function paintBar() {
@@ -1803,7 +1805,6 @@
         const src = loadStk()[parseInt(st.dataset.stk, 10)];
         if (!src) return;
         commit((t) => t.messages.push({ from: 'me', type: 'sticker', img: src, t: nowText(), ts: Date.now() }));
-        requestReply();
         return;
       }
 
@@ -1892,7 +1893,6 @@
 
     function sendImage(data) {
       commit((t) => t.messages.push({ from: 'me', type: 'image', img: data, t: nowText(), ts: Date.now() }));
-      requestReply();
     }
 
     /* ---------- 表情包：上传自己的图 ---------- */
@@ -1939,7 +1939,6 @@
           name: f.name, size: f.size, mime: f.type || '',
           data: fr.result, t: nowText(), ts: Date.now()
         }));
-        requestReply();
       };
       fr.onerror = () => Miya.toast('这个文件读不出来');
       fr.readAsDataURL(f);
@@ -1995,7 +1994,6 @@
         const note = (sh.box.querySelector('[data-red-note]').value || '').trim() || '恭喜发财，大吉大利';
         sh.close();
         commit((t) => t.messages.push({ from: 'me', type: 'red', amount: num.toFixed(2), note: note, t: nowText(), ts: Date.now() }));
-        requestReply();
       });
     }
 
@@ -2029,7 +2027,6 @@
         if (!place) { Miya.toast('写个地名吧'); return; }
         sh.close();
         commit((t) => t.messages.push({ from: 'me', type: 'location', place: place, addr: coords, t: nowText(), ts: Date.now() }));
-        requestReply();
       });
     }
 
@@ -2189,7 +2186,6 @@
         const fr = new FileReader();
         fr.onload = () => {
           commit((t) => t.messages.push({ from: 'me', type: 'voice', dur: dur, audio: fr.result, t: nowText(), ts: Date.now() }));
-          requestReply();
         };
         fr.readAsDataURL(blob);
       };
@@ -2433,9 +2429,10 @@
     async function requestReply() {
       if (sending) return;
       const t0 = findContact(load(), id);
-      if (!t0 || t0.auto === false || t0.blocked) return;
+      if (!t0 || t0.blocked) return;
 
       sending = true;
+      if (replyBtn) replyBtn.classList.add('is-busy');
       const typing = document.createElement('div');
       typing.className = 'oq-row them';
       typing.innerHTML = avatar(t0) + '<div class="oq-cell"><div class="oq-bubble is-typing"><i></i><i></i><i></i></div></div>';
@@ -2454,6 +2451,7 @@
       if (waited < 700) await new Promise((r) => setTimeout(r, 700 - waited));
 
       sending = false;
+      if (replyBtn) replyBtn.classList.remove('is-busy');
       if (typing.parentNode) typing.parentNode.removeChild(typing);
       if (!document.body.contains(log)) return;
 
@@ -2559,7 +2557,6 @@
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (sending) return;
 
       const input = form.querySelector('input');
       const text = input.value.trim();
@@ -2583,6 +2580,19 @@
       panelEl.dataset.kind = '';
       sendText(text);
     });
+
+    /* 第二个按钮：不发送任何内容，只是让对方开口回一条 */
+    if (replyBtn) {
+      replyBtn.addEventListener('click', () => {
+        if (sending) { Miya.toast('还在等上一条'); return; }
+        const t0 = findContact(load(), id);
+        if (!t0) return;
+        if (t0.blocked) { Miya.toast('对方把你拉黑了'); return; }
+        if (t0.auto === false) { Miya.toast('这个人的回复开关是关的'); return; }
+        if (!(t0.messages || []).some((m) => m.from === 'me')) { Miya.toast('先说点什么吧'); return; }
+        requestReply();
+      });
+    }
 
     if (c.chatBg) log.style.backgroundImage = 'url("' + c.chatBg + '")';
 
@@ -3113,6 +3123,7 @@
   const locIcon = () => S('<path d="M12 21s6.6-6.1 6.6-10.4A6.6 6.6 0 0 0 5.4 10.6C5.4 14.9 12 21 12 21z"/><circle cx="12" cy="10.4" r="2.4"/>');
   const mobileIcon = () => S('<rect x="6.6" y="2.8" width="10.8" height="18.4" rx="2.4"/><path d="M10.6 5.2h2.8"/>');
   const sendIcon = () => S('<path d="M5 12h13M12.5 6.5 18.5 12l-6 5.5"/>');
+  const replyIcon = () => S('<path d="M20 11.6c0 3.4-3.6 6.1-8 6.1-.9 0-1.8-.1-2.6-.4L5 19.6l1.1-3C4.6 15.3 4 13.5 4 11.6 4 8.2 7.6 5.5 12 5.5s8 2.7 8 6.1z"/><path d="M9.4 11.6h5.2M12.9 9.3l2.3 2.3-2.3 2.3"/>');
   const msgIcon = () => S('<path d="M20 12.3c0 3.6-3.6 6.5-8 6.5-.9 0-1.8-.1-2.6-.4L5.2 20l1.1-3.1C5 15.6 4 14.1 4 12.3 4 8.7 7.6 5.8 12 5.8s8 2.9 8 6.5z"/>');
   const contactIcon = () => S('<circle cx="12" cy="8.6" r="3.8"/><path d="M4.8 20c0-3.6 3.2-6 7.2-6s7.2 2.4 7.2 6"/>');
   const starIcon = () => '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="m12 3.6 2.5 5.4 5.9.7-4.4 4 1.2 5.8L12 16.6 6.8 19.5 8 13.7l-4.4-4 5.9-.7z"/></svg>';
