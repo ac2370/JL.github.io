@@ -47,7 +47,48 @@
   const esc = (s) => Miya.esc(s == null ? '' : s);
   const nowText = () => Miya.hhmm(new Date());
 
-  const load = () => Miya.store.get(KEY, []);
+  /* 拍立得比例 / 尺寸常量：与 float 的 POLAROID_RATIOS、POLAROID_SIZE_WIDTHS 对齐 */
+  const POLAROID_RATIOS = [
+    { id: '1:1', w: 1, h: 1 },
+    { id: '3:4', w: 3, h: 4 },
+    { id: '4:3', w: 4, h: 3 },
+    { id: '16:9', w: 16, h: 9 },
+    { id: '9:16', w: 9, h: 16 }
+  ];
+  const SIZE_LABELS = [
+    { id: 'random', label: '随机' },
+    { id: 'small', label: '小' },
+    { id: 'medium', label: '中' },
+    { id: 'large', label: '大' }
+  ];
+
+  /* 字段归一化：兼容旧版本存下来的 number / ratio / size */
+  function normalizeContact(c) {
+    const o = Object.assign({}, c);
+    o.avatar = o.avatar || o.photo || '';
+    o.wechatID = o.wechatID || o.number || '';
+    o.tags = Array.isArray(o.tags) ? o.tags.slice() : [];
+    o.timeZone = o.timeZone || '';
+    if (typeof o.polaroidStyle !== 'number') {
+      const i = POLAROID_RATIOS.map((r) => r.id).indexOf(o.ratio);
+      o.polaroidStyle = i < 0 ? 0 : i;
+    }
+    if (!o.polaroidSize) {
+      const m = { '随机': 'random', '小': 'small', '中': 'medium', '大': 'large' };
+      o.polaroidSize = m[o.size] || 'random';
+    }
+    o.imageX = typeof o.imageX === 'number' ? o.imageX : 50;
+    o.imageY = typeof o.imageY === 'number' ? o.imageY : 50;
+    o.imageZoom = typeof o.imageZoom === 'number' ? o.imageZoom : 1;
+    o.persona = o.persona || '';
+    o.personality = o.personality || '';
+    o.briefPersona = o.briefPersona || '';
+    o.createdAt = o.createdAt || o.ts || Date.now();
+    o.updatedAt = o.updatedAt || o.ts || Date.now();
+    return o;
+  }
+
+  const load = () => (Miya.store.get(KEY, []) || []).map(normalizeContact);
   const save = (list) => Miya.store.set(KEY, list);
   const findContact = (list, id) => list.filter((c) => c.id === id)[0];
 
@@ -78,7 +119,7 @@
 
   function summary(c) {
     const list = c.messages || [];
-    if (!list.length) return c.number ? ('号码 ' + c.number) : '还没有聊过';
+    if (!list.length) return c.wechatID ? ('WECHAT ' + c.wechatID) : '还没有聊过';
     const m = list[list.length - 1];
     if (m.type === 'system') return m.text;
     if (m.type === 'voice') return '[语音] ' + (m.dur || '') + '"';
@@ -106,8 +147,8 @@
 
   function avatar(c, extra) {
     const cls = 'oq-face ' + faceOf(c) + (extra ? ' ' + extra : '');
-    if (c && c.photo) {
-      return '<span class="' + cls + '"><img class="oq-face-img" src="' + esc(c.photo) + '" alt=""></span>';
+    if (c && c.avatar) {
+      return '<span class="' + cls + '"><img class="oq-face-img" src="' + esc(c.avatar) + '" alt=""></span>';
     }
     return '<span class="' + cls + '">' + esc(initial(c ? c.name : '?')) + '</span>';
   }
@@ -481,35 +522,123 @@
     });
   }
 
-/* ============ 4. 新建联系人：档案卡 + 打招呼 ============ */
-  const ARC_RATIOS = ['1:1', '3:4', '4:3', '16:9', '9:16'];
-  const ARC_SIZES = ['随机', '小', '中', '大'];
+/* ============ 4. 档案视图：同一个组件承载查看 / 编辑 / 新建 ============ */
+
+  /* float 用 Intl.supportedValuesOf('timeZone') 补全 IANA 全表，老浏览器退回常用表 */
+  const ARC_TIMEZONES = (function () {
+    const base = [
+      'UTC', 'Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Taipei', 'Asia/Tokyo', 'Asia/Seoul',
+      'Asia/Singapore', 'Asia/Bangkok', 'Asia/Kolkata', 'Asia/Dubai',
+      'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Europe/Moscow',
+      'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+      'America/Sao_Paulo', 'Australia/Sydney', 'Pacific/Auckland'
+    ];
+    try {
+      if (typeof Intl.supportedValuesOf === 'function') {
+        const all = Intl.supportedValuesOf('timeZone');
+        if (all && all.length) return all;
+      }
+    } catch (e) { /* 忽略，用常用表 */ }
+    return base;
+  })();
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   const ARC_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2l1.2-1.8A1.5 1.5 0 0 1 8.9 4.5h6.2a1.5 1.5 0 0 1 1.2.7L17.5 7h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/>' +
     '<circle cx="12" cy="12.5" r="3.2"/></svg>';
 
-  function ymd() {
-    const d = new Date();
-    const pad = (n) => (n < 10 ? '0' + n : '' + n);
-    return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate());
+  /* 建档时随机生成伪微信号，表单只读，和 float 的 generateWechatID 一致 */
+  function genWechatID() {
+    const pre = ['138', '139', '150', '151', '158', '186', '188', '135', '136', '137', '182', '183', '189'];
+    let s = pre[Math.floor(Math.random() * pre.length)];
+    while (s.length < 11) s += Math.floor(Math.random() * 10);
+    return s;
   }
 
-  function addFriendView(host) {
+  function dateText(ts) {
+    if (!ts) return 'N/A';
+    const d = new Date(ts);
+    const p = (n) => (n < 10 ? '0' + n : '' + n);
+    return d.getFullYear() + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate());
+  }
+
+  function normalizeTZ(v) {
+    if (!v) return '';
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: v });
+      return v;
+    } catch (e) { return ''; }
+  }
+
+  /* 头像压缩：1280/0.86 起，超 700k 字符逐级降档，存 WebP dataURL */
+  function fileToDataUrl(file, cb) {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = function () {
+      const steps = [[1280, 0.86], [1024, 0.8], [768, 0.74], [512, 0.66], [384, 0.6]];
+      let out = '';
+      for (let i = 0; i < steps.length; i++) {
+        const scale = Math.min(1, steps[i][0] / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const cv = document.createElement('canvas');
+        cv.width = w;
+        cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        try { out = cv.toDataURL('image/webp', steps[i][1]); } catch (e) { out = ''; }
+        if (!out) { try { out = cv.toDataURL('image/jpeg', steps[i][1]); } catch (e2) { out = ''; } }
+        if (out && out.length < 700000) break;
+      }
+      URL.revokeObjectURL(url);
+      cb(out);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); cb(''); };
+    img.src = url;
+  }
+
+  function archiveView(host, id) {
     enterFull();
 
-    const draft = {
-      photo: '', name: '', number: '', tags: [],
-      ratio: '1:1', size: '随机', persona: '', personality: ''
-    };
+    const isNew = !id;
+    const list = load();
+    const origin = isNew
+      ? {
+        id: '',
+        name: '',
+        avatar: '',
+        wechatID: genWechatID(),
+        tags: [],
+        timeZone: '',
+        polaroidStyle: 0,
+        polaroidSize: 'random',
+        imageX: 50,
+        imageY: 50,
+        imageZoom: 1,
+        persona: '',
+        personality: '',
+        briefPersona: '',
+        cls: 'is-a',
+        online: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        messages: [],
+        moments: []
+      }
+      : findContact(list, id);
+
+    if (!origin) { location.hash = '#/app/chat'; return; }
+
+    let src = Object.assign({}, origin);
+    let form = Object.assign({}, origin);
+    let isEditing = isNew;
     let step = 'sheet';
     let greeting = '我是' + ME.name;
-    const code = 'CHAR_' + String(100 + Math.floor(Math.random() * 900));
 
     host.className = 'app-page oq-host';
     host.innerHTML = [
       '<div class="oq-app oq-arc">',
-      '  <header class="arc-top"><button class="arc-back" type="button" data-back>' + chevronLeft() + '</button></header>',
+      '  <header class="arc-top"><button class="arc-back" type="button" data-back aria-label="返回">' + chevronLeft() + '</button></header>',
       '  <div class="arc-scroll" data-scroll></div>',
       '  <div class="arc-foot" data-foot></div>',
       '</div>'
@@ -518,173 +647,183 @@
     const scroll = host.querySelector('[data-scroll]');
     const foot = host.querySelector('[data-foot]');
 
+    function shortId(s) {
+      const t = String(s || 'DRAFT').replace(/[^0-9a-z_]/gi, '');
+      return (t.slice(0, 8) || 'DRAFT').toUpperCase();
+    }
+
     function leave() {
-      currentTab = 'contacts';
-      location.hash = '#/app/chat';
+      if (isNew) {
+        currentTab = 'contacts';
+        location.hash = '#/app/chat';
+        return;
+      }
+      location.hash = '#/app/chat/' + src.id;
+    }
+
+    function dialog(title, tip, okText, onOk) {
+      const mask = document.createElement('div');
+      mask.className = 'arc-mask';
+      mask.innerHTML = [
+        '<div class="arc-dialog">',
+        '  <p>' + esc(title) + '</p>',
+        '  <span>' + esc(tip) + '</span>',
+        '  <div class="arc-dialog-btns">',
+        '    <button type="button" data-no>再想想</button>',
+        '    <button type="button" data-yes>' + esc(okText) + '</button>',
+        '  </div>',
+        '</div>'
+      ].join('');
+      host.appendChild(mask);
+      mask.querySelector('[data-no]').addEventListener('click', () => mask.remove());
+      mask.querySelector('[data-yes]').addEventListener('click', () => { mask.remove(); onOk(); });
+    }
+
+    function isDirty() {
+      const keys = ['name', 'avatar', 'tags', 'timeZone', 'polaroidStyle', 'polaroidSize',
+        'imageX', 'imageY', 'imageZoom', 'persona', 'personality', 'briefPersona'];
+      return keys.some((k) => JSON.stringify(form[k]) !== JSON.stringify(src[k]));
     }
 
     host.querySelector('[data-back]').addEventListener('click', () => {
-      if (step === 'greet') { step = 'sheet'; paint(); return; }
+      if (step === 'greet') { finishChat(''); return; }
+      if (isEditing && isDirty()) {
+        dialog('还有没保存的改动', '现在离开会丢掉这次编辑的内容。', '放弃', () => {
+          if (src.id) { isEditing = false; form = Object.assign({}, src); paint(); }
+          else leave();
+        });
+        return;
+      }
+      if (isEditing && src.id) { isEditing = false; form = Object.assign({}, src); paint(); return; }
       leave();
     });
 
-    function tagHTML() {
-      return draft.tags.map((t, i) =>
-        '<span class="arc-tag">' + esc(t) + '<button type="button" data-untag="' + i + '">×</button></span>'
+    /* ---------- 渲染 ---------- */
+    function tagHTML(removable) {
+      return form.tags.map((t, i) =>
+        '<span class="arc-tag">' + esc(t) +
+        (removable ? '<button type="button" data-untag="' + i + '">×</button>' : '') +
+        '</span>'
       ).join('');
     }
 
-    /* --- 阶段一：档案卡 --- */
     function sheetHTML() {
+      const ratio = POLAROID_RATIOS[form.polaroidStyle] || POLAROID_RATIOS[0];
+      const pvH = Math.round(96 * ratio.h / ratio.w);
+      const edit = isEditing;
+
       return [
         '<section class="arc-sheet">',
         '  <div class="arc-head">',
-        '    <h1 class="arc-h1">EDITING ARCHIVE</h1>',
+        '    <h1 class="arc-h1' + (edit ? '' : ' is-view') + '">' + (edit ? 'EDITING ARCHIVE' : 'ARCHIVAL INFORMATION') + '</h1>',
         '    <p class="arc-sub">THE INTELLIGENCE DATABASE</p>',
-        '    <span class="arc-id">ID: ' + code + '</span>',
+        '    <span class="arc-id">ID: ' + esc(shortId(src.id || form.id)) + '</span>',
         '    <span class="arc-stamp">CLASSIFIED</span>',
         '  </div>',
 
         '  <div class="arc-photo-row">',
         '    <div class="arc-photo-wrap">',
-        '      <button class="arc-photo" type="button" data-photo>' +
-               (draft.photo
-                 ? '<img src="' + esc(draft.photo) + '" alt="">'
-                 : ARC_CAM + '<span>Change Photo</span>') +
+        '      <button class="arc-photo" type="button" data-photo' + (edit ? '' : ' disabled') + '>' +
+               (form.avatar
+                 ? '<img src="' + esc(form.avatar) + '" alt="">'
+                 : ARC_CAM + '<span>' + (edit ? 'Change Photo' : 'No Photo') + '</span>') +
              '</button>',
-        '      <button class="arc-imgurl" type="button" data-imgurl>Use IMG URL</button>',
+        edit ? '      <button class="arc-imgurl" type="button" data-imgurl>Use IMG URL</button>' : '',
         '    </div>',
-        '    <label class="arc-name">',
-        '      <span class="arc-label">TARGET NAME / CODENAME</span>',
-        '      <input type="text" data-name maxlength="16" placeholder="Name or Codename" value="' + esc(draft.name) + '" autocomplete="off">',
-        '    </label>',
+        edit
+          ? [
+            '    <label class="arc-name">',
+            '      <span class="arc-label">TARGET NAME / CODENAME</span>',
+            '      <input type="text" data-name maxlength="16" placeholder="Name or Codename" value="' + esc(form.name) + '" autocomplete="off">',
+            '    </label>'
+          ].join('')
+          : [
+            '    <div class="arc-name">',
+            '      <span class="arc-label">TARGET NAME / CODENAME</span>',
+            '      <h2 class="arc-name-text">' + esc(form.name || 'UNNAMED') + '</h2>',
+            '    </div>'
+          ].join(''),
         '  </div>',
 
         '  <div class="arc-facts">',
-        '    <div><span class="arc-label">STATUS</span><b>EDITING</b></div>',
-        '    <div><span class="arc-label">WECHAT</span><input type="text" data-number maxlength="20" placeholder="可选" value="' + esc(draft.number) + '"></div>',
-        '    <div><span class="arc-label">UPDATE</span><b>' + ymd() + '</b></div>',
+        '    <div><span class="arc-label">STATUS</span><b>' + (edit ? 'EDITING' : 'ACTIVE') + '</b></div>',
+        '    <div><span class="arc-label">WECHAT</span><b class="arc-ro">' + esc(form.wechatID || 'N/A') + '</b></div>',
+        '    <div><span class="arc-label">UPDATE</span><b>' + dateText(form.updatedAt) + '</b></div>',
         '  </div>',
 
         '  <div class="arc-row2">',
         '    <div class="arc-tags">',
         '      <span class="arc-label">TAGS</span>',
-        '      <div class="arc-tagline">',
-        '        <input type="text" data-taginput maxlength="8" placeholder="Add tag...">',
-        '        <button class="arc-add" type="button" data-addtag>ADD</button>',
-        '      </div>',
-        '      <div class="arc-taglist">' + tagHTML() + '</div>',
+        edit
+          ? '      <div class="arc-tagline"><input type="text" data-taginput maxlength="40" placeholder="Add tag..."><button class="arc-add" type="button" data-addtag>ADD</button></div>'
+          : '',
+        '      <div class="arc-taglist" data-taglist>' +
+               (form.tags.length ? tagHTML(edit) : (edit ? '' : '<span class="arc-na">N/A</span>')) +
+             '</div>',
         '    </div>',
         '    <div class="arc-tz">',
         '      <span class="arc-label">TIMEZONE</span>',
-        '      <div class="arc-box">SYSTEM</div>',
+        edit
+          ? '      <button class="arc-box is-btn" type="button" data-tz>' + esc(form.timeZone || 'SYSTEM') + '</button>'
+          : '      <div class="arc-box">' + esc(form.timeZone || 'SYSTEM') + '</div>',
         '    </div>',
         '  </div>',
 
         '  <div class="arc-ratio-row">',
         '    <div class="arc-ratio">',
         '      <span class="arc-label">PHOTO WALL RATIO</span>',
-        '      <div class="arc-chips">' + ARC_RATIOS.map((r) =>
-                 '<button class="arc-chip' + (draft.ratio === r ? ' is-on' : '') + '" type="button" data-ratio="' + r + '">' + r + '</button>'
+        '      <div class="arc-chips">' + POLAROID_RATIOS.map((r, i) =>
+                 '<button class="arc-chip' + (form.polaroidStyle === i ? ' is-on' : '') + '" type="button" data-ratio="' + i + '">' + r.id + '</button>'
                ).join('') + '</div>',
         '      <span class="arc-label">CARD SIZE</span>',
-        '      <div class="arc-chips">' + ARC_SIZES.map((s) =>
-                 '<button class="arc-chip' + (draft.size === s ? ' is-on' : '') + '" type="button" data-size="' + s + '">' + s + '</button>'
+        '      <div class="arc-chips">' + SIZE_LABELS.map((s) =>
+                 '<button class="arc-chip' + (form.polaroidSize === s.id ? ' is-on' : '') + '" type="button" data-size="' + s.id + '">' + s.label + '</button>'
                ).join('') + '</div>',
+        '      <span class="arc-hint">' + (edit ? (form.avatar ? '拖动预览调整取景 · 双指缩放' : '还没有照片，灰块就是占位') : '') + '</span>',
         '    </div>',
-        '    <div class="arc-preview">?</div>',
+        '    <div class="arc-preview' + (edit ? ' is-edit' : '') + '" data-preview style="height:' + pvH + 'px">',
+        form.avatar
+          ? '<img class="arc-pv-img" data-pv src="' + esc(form.avatar) + '" style="object-position:' + form.imageX + '% ' + form.imageY + '%;transform:scale(' + form.imageZoom + ')" alt="">'
+          : '<span class="arc-pv-q">?</span>',
+        '    </div>',
         '  </div>',
 
         '  <div class="arc-block">',
         '    <span class="arc-tab">PERSONA / TRAITS</span>',
-        '    <textarea data-persona maxlength="600" placeholder="Describe background, personality...">' + esc(draft.persona) + '</textarea>',
+        edit
+          ? '    <textarea data-persona maxlength="1200" placeholder="Describe background, personality...">' + esc(form.persona) + '</textarea>'
+          : '    <p class="arc-text">' + (form.persona ? esc(form.persona) : '<i class="arc-na">NO DATA AVAILABLE.</i>') + '</p>',
         '  </div>',
 
-        '  <div class="arc-block">',
-        '    <span class="arc-tab">PERSONALITY</span>',
-        '    <textarea data-personality maxlength="300" placeholder="Character personality traits...">' + esc(draft.personality) + '</textarea>',
-        '  </div>',
+        (edit || form.personality) ? [
+          '  <div class="arc-block">',
+          '    <span class="arc-tab">PERSONALITY</span>',
+          edit
+            ? '    <textarea data-personality maxlength="400" placeholder="Character personality traits...">' + esc(form.personality) + '</textarea>'
+            : '    <p class="arc-text">' + esc(form.personality) + '</p>',
+          '  </div>'
+        ].join('') : '',
+
+        (edit || form.briefPersona) ? [
+          '  <div class="arc-block">',
+          '    <span class="arc-tab">BRIEF PERSONA</span>',
+          edit
+            ? '    <textarea data-brief maxlength="300" placeholder="100-200 字简量人设，给同世界的角色防 OOC 用…">' + esc(form.briefPersona) + '</textarea>'
+            : '    <p class="arc-text">' + esc(form.briefPersona) + '</p>',
+          '  </div>'
+        ].join('') : '',
+
         '</section>'
       ].join('');
     }
 
-    function pickPhoto() {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.addEventListener('change', () => {
-        const file = input.files && input.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          draft.photo = String(reader.result || '');
-          paint(true);
-        };
-        reader.readAsDataURL(file);
-      });
-      input.click();
-    }
-
-    function bindUntag() {
-      Miya.$$('[data-untag]', scroll).forEach((b) => {
-        b.addEventListener('click', () => {
-          draft.tags.splice(Number(b.dataset.untag), 1);
-          const box = scroll.querySelector('.arc-taglist');
-          if (box) box.innerHTML = tagHTML();
-          bindUntag();
-        });
-      });
-    }
-
-    function bindSheet() {
-      const name = scroll.querySelector('[data-name]');
-      name.addEventListener('input', () => { draft.name = name.value; });
-      const num = scroll.querySelector('[data-number]');
-      num.addEventListener('input', () => { draft.number = num.value; });
-      const persona = scroll.querySelector('[data-persona]');
-      persona.addEventListener('input', () => { draft.persona = persona.value; });
-      const pers = scroll.querySelector('[data-personality]');
-      pers.addEventListener('input', () => { draft.personality = pers.value; });
-
-      scroll.querySelector('[data-photo]').addEventListener('click', pickPhoto);
-      scroll.querySelector('[data-imgurl]').addEventListener('click', () => {
-        const url = window.prompt('粘贴图片地址', /^data:/.test(draft.photo) ? '' : draft.photo);
-        if (url === null) return;
-        draft.photo = url.trim();
-        paint(true);
-      });
-
-      const tagInput = scroll.querySelector('[data-taginput]');
-      const addTag = () => {
-        const v = tagInput.value.trim();
-        if (!v) return;
-        if (draft.tags.indexOf(v) < 0 && draft.tags.length < 6) draft.tags.push(v);
-        tagInput.value = '';
-        scroll.querySelector('.arc-taglist').innerHTML = tagHTML();
-        bindUntag();
-      };
-      scroll.querySelector('[data-addtag]').addEventListener('click', addTag);
-      tagInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addTag(); }
-      });
-      bindUntag();
-
-      Miya.$$('[data-ratio]', scroll).forEach((b) => {
-        b.addEventListener('click', () => { draft.ratio = b.dataset.ratio; paint(true); });
-      });
-      Miya.$$('[data-size]', scroll).forEach((b) => {
-        b.addEventListener('click', () => { draft.size = b.dataset.size; paint(true); });
-      });
-    }
-
-    /* --- 阶段二：朋友验证 --- */
     function greetHTML() {
       return [
         '<section class="arc-sheet">',
         '  <div class="arc-head">',
         '    <h1 class="arc-h1">FRIEND REQUEST</h1>',
         '    <p class="arc-sub">SEND A GREETING</p>',
-        '    <span class="arc-id">TO: ' + esc(draft.name || 'UNKNOWN') + '</span>',
+        '    <span class="arc-id">TO: ' + esc(form.name || 'UNKNOWN') + '</span>',
         '  </div>',
         '  <div class="arc-block" style="border-top:0;padding-top:10px">',
         '    <span class="arc-tab">MESSAGE</span>',
@@ -694,93 +833,391 @@
       ].join('');
     }
 
-    function paintFoot() {
-      if (step === 'sheet') {
-        foot.innerHTML = '<button class="arc-ghost" type="button" data-cancel>取消</button>' +
-          '<button class="arc-primary" type="button" data-next>下一步 · 打招呼</button>';
-        foot.querySelector('[data-cancel]').addEventListener('click', leave);
-        foot.querySelector('[data-next]').addEventListener('click', () => {
-          const box = scroll.querySelector('[data-name]');
-          const n = (box.value || '').trim();
-          if (!n) {
-            Miya.toast('先给他起个名字');
-            box.focus();
+    /* ---------- 取景预览：拖动 / 捏合 / Ctrl+滚轮 ---------- */
+    function bindPreview() {
+      const box = scroll.querySelector('[data-preview]');
+      const pv = scroll.querySelector('[data-pv]');
+      if (!box || !pv) return;
+
+      const pointers = {};
+      let dragging = false;
+      let lx = 0;
+      let ly = 0;
+      let pinchStart = 0;
+      let zoomStart = 1;
+
+      function apply() {
+        pv.style.objectPosition = form.imageX + '% ' + form.imageY + '%';
+        pv.style.transform = 'scale(' + form.imageZoom + ')';
+      }
+
+      function up(e) {
+        delete pointers[e.pointerId];
+        if (!Object.keys(pointers).length) { dragging = false; pinchStart = 0; }
+      }
+
+      box.addEventListener('pointerdown', function (e) {
+        if (!isEditing) return;
+        pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+        const ids = Object.keys(pointers);
+        if (ids.length === 2) {
+          const a = pointers[ids[0]];
+          const b = pointers[ids[1]];
+          pinchStart = Math.hypot(a.x - b.x, a.y - b.y);
+          zoomStart = form.imageZoom;
+          dragging = false;
+        } else {
+          dragging = true;
+          lx = e.clientX;
+          ly = e.clientY;
+        }
+        try { box.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+      });
+
+      box.addEventListener('pointermove', function (e) {
+        if (!isEditing || !pointers[e.pointerId]) return;
+        pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+        const ids = Object.keys(pointers);
+
+        if (ids.length >= 2) {
+          const a = pointers[ids[0]];
+          const b = pointers[ids[1]];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (pinchStart > 0) {
+            form.imageZoom = clamp(+(zoomStart * (d / pinchStart)).toFixed(2), 1, 3);
+            apply();
+          }
+          return;
+        }
+
+        if (!dragging) return;
+        const r = box.getBoundingClientRect();
+        const dx = e.clientX - lx;
+        const dy = e.clientY - ly;
+        lx = e.clientX;
+        ly = e.clientY;
+        form.imageX = clamp(+(form.imageX - (dx / r.width) * 100).toFixed(1), 0, 100);
+        form.imageY = clamp(+(form.imageY - (dy / r.height) * 100).toFixed(1), 0, 100);
+        apply();
+      });
+
+      box.addEventListener('pointerup', up);
+      box.addEventListener('pointercancel', up);
+      box.addEventListener('pointerleave', up);
+      box.addEventListener('wheel', function (e) {
+        if (!isEditing || !e.ctrlKey) return;
+        e.preventDefault();
+        form.imageZoom = clamp(+(form.imageZoom - e.deltaY * 0.002).toFixed(2), 1, 3);
+        apply();
+      }, { passive: false });
+    }
+
+    /* ---------- 时区面板 ---------- */
+    function openTZ() {
+      const mask = document.createElement('div');
+      mask.className = 'arc-mask is-sheet';
+      mask.innerHTML = [
+        '<div class="arc-tzpanel">',
+        '  <div class="arc-tzhead"><span>TIMEZONE</span><button type="button" data-close aria-label="关闭">' + closeIcon() + '</button></div>',
+        '  <div class="arc-tzsearch"><input type="text" data-tzq placeholder="Filter zone..." autocomplete="off"></div>',
+        '  <div class="arc-tzlist" data-tzlist></div>',
+        '</div>'
+      ].join('');
+      host.appendChild(mask);
+
+      const listBox = mask.querySelector('[data-tzlist]');
+      const q = mask.querySelector('[data-tzq]');
+
+      function paintList() {
+        const kw = (q.value || '').trim().toLowerCase();
+        const rows = ['<button class="arc-tzitem' + (!form.timeZone ? ' is-on' : '') + '" type="button" data-tzpick="">SYSTEM<span>跟随系统</span></button>'];
+        ARC_TIMEZONES
+          .filter((z) => !kw || z.toLowerCase().replace(/_/g, ' ').indexOf(kw) >= 0)
+          .slice(0, 80)
+          .forEach((z) => {
+            rows.push('<button class="arc-tzitem' + (form.timeZone === z ? ' is-on' : '') + '" type="button" data-tzpick="' + esc(z) + '">' + esc(z) + '</button>');
+          });
+        listBox.innerHTML = rows.join('');
+      }
+
+      paintList();
+      q.addEventListener('input', paintList);
+      mask.querySelector('[data-close]').addEventListener('click', () => mask.remove());
+      mask.addEventListener('click', (e) => { if (e.target === mask) mask.remove(); });
+      listBox.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tzpick]');
+        if (!b) return;
+        form.timeZone = b.dataset.tzpick || '';
+        mask.remove();
+        paint(true);
+      });
+      setTimeout(() => q.focus(), 60);
+    }
+
+    /* ---------- 绑定 ---------- */
+    function autoGrow(el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 340) + 'px';
+    }
+
+    function bindSheet() {
+      bindPreview();
+      if (!isEditing) return;
+
+      const name = scroll.querySelector('[data-name]');
+      if (name) name.addEventListener('input', () => { form.name = name.value; });
+
+      const photo = scroll.querySelector('[data-photo]');
+      if (photo) {
+        photo.addEventListener('click', () => {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = 'image/*';
+          input.addEventListener('change', () => {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            Miya.toast('正在处理图片');
+            fileToDataUrl(file, (url) => {
+              if (!url) { Miya.toast('这张图读不出来'); return; }
+              form.avatar = url;
+              form.imageX = 50;
+              form.imageY = 50;
+              form.imageZoom = 1;
+              paint(true);
+            });
+          });
+          input.click();
+        });
+      }
+
+      const imgurl = scroll.querySelector('[data-imgurl]');
+      if (imgurl) {
+        imgurl.addEventListener('click', () => {
+          const url = window.prompt('粘贴图片地址（http / https）', /^data:/.test(form.avatar) ? '' : form.avatar);
+          if (url === null) return;
+          const v = url.trim();
+          if (v && !/^(data:image\/|https?:\/\/)/i.test(v)) {
+            Miya.toast('只认 http(s) 或图片 dataURL');
             return;
           }
-          draft.name = n;
-          step = 'greet';
-          paint();
+          form.avatar = v;
+          form.imageX = 50;
+          form.imageY = 50;
+          form.imageZoom = 1;
+          paint(true);
+        });
+      }
+
+      const ti = scroll.querySelector('[data-taginput]');
+      function addTags() {
+        const raw = (ti.value || '').trim();
+        if (!raw) return;
+        raw.split(/[,，;；\s]+/).map((s) => s.trim()).filter(Boolean).forEach((p) => {
+          if (form.tags.length < 8 && form.tags.indexOf(p) < 0) form.tags.push(p);
+        });
+        ti.value = '';
+        const box = scroll.querySelector('[data-taglist]');
+        if (box) box.innerHTML = tagHTML(true);
+        bindUntag();
+      }
+      if (ti) {
+        scroll.querySelector('[data-addtag]').addEventListener('click', addTags);
+        ti.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); addTags(); }
+        });
+        bindUntag();
+      }
+
+      const tz = scroll.querySelector('[data-tz]');
+      if (tz) tz.addEventListener('click', openTZ);
+
+      Miya.$$('[data-ratio]', scroll).forEach((b) => {
+        b.addEventListener('click', () => { form.polaroidStyle = Number(b.dataset.ratio); paint(true); });
+      });
+      Miya.$$('[data-size]', scroll).forEach((b) => {
+        b.addEventListener('click', () => { form.polaroidSize = b.dataset.size; paint(true); });
+      });
+
+      const persona = scroll.querySelector('[data-persona]');
+      if (persona) {
+        autoGrow(persona);
+        persona.addEventListener('input', () => { form.persona = persona.value; autoGrow(persona); });
+      }
+      const pers = scroll.querySelector('[data-personality]');
+      if (pers) {
+        autoGrow(pers);
+        pers.addEventListener('input', () => { form.personality = pers.value; autoGrow(pers); });
+      }
+      const brief = scroll.querySelector('[data-brief]');
+      if (brief) {
+        autoGrow(brief);
+        brief.addEventListener('input', () => { form.briefPersona = brief.value; autoGrow(brief); });
+      }
+    }
+
+    function bindUntag() {
+      Miya.$$('[data-untag]', scroll).forEach((b) => {
+        b.addEventListener('click', () => {
+          form.tags.splice(Number(b.dataset.untag), 1);
+          const box = scroll.querySelector('[data-taglist]');
+          if (box) box.innerHTML = tagHTML(true);
+          bindUntag();
+        });
+      });
+    }
+
+    /* ---------- 底部 ---------- */
+    function paintFoot() {
+      if (step === 'greet') {
+        foot.innerHTML = '<button class="arc-ghost" type="button" data-skip>跳过</button>' +
+          '<button class="arc-primary" type="button" data-send>发送</button>';
+        foot.querySelector('[data-skip]').addEventListener('click', () => finishChat(''));
+        foot.querySelector('[data-send]').addEventListener('click', () => {
+          const area = scroll.querySelector('[data-greeting]');
+          finishChat((area ? area.value : '').trim());
         });
         return;
       }
 
-      foot.innerHTML = '<button class="arc-ghost" type="button" data-skip>跳过</button>' +
-        '<button class="arc-primary" type="button" data-send>发送</button>';
-      foot.querySelector('[data-skip]').addEventListener('click', () => commit(''));
-      foot.querySelector('[data-send]').addEventListener('click', () => {
-        const area = scroll.querySelector('[data-greeting]');
-        commit((area ? area.value : '').trim());
-      });
-    }
-
-    function commit(text) {
-      if (!draft.name) { leave(); return; }
-      const arr = load();
-      if (arr.some((c) => c.name === draft.name)) {
-        Miya.toast('通讯录里已经有「' + draft.name + '」了');
-        leave();
+      if (isEditing) {
+        foot.innerHTML = '<button class="arc-ghost" type="button" data-cancel>取消</button>' +
+          '<button class="arc-primary" type="button" data-save>保存</button>';
+        foot.querySelector('[data-cancel]').addEventListener('click', () => {
+          if (isDirty()) {
+            dialog('还有没保存的改动', '取消会丢掉这次的编辑。', '放弃', () => {
+              if (src.id) { isEditing = false; form = Object.assign({}, src); paint(); }
+              else leave();
+            });
+          } else if (src.id) {
+            isEditing = false;
+            form = Object.assign({}, src);
+            paint();
+          } else {
+            leave();
+          }
+        });
+        foot.querySelector('[data-save]').addEventListener('click', commit);
         return;
       }
 
-      const t = nowText();
-      const contact = {
-        id: 'c' + Date.now(),
-        name: draft.name,
-        note: '',
-        number: draft.number || '',
-        sign: draft.persona ? draft.persona.split('\n')[0].slice(0, 24) : '',
-        photo: draft.photo || '',
-        tags: draft.tags.slice(),
-        ratio: draft.ratio,
-        size: draft.size,
-        persona: draft.persona || '',
-        personality: draft.personality || '',
-        cls: 'is-' + 'abc'[hash(draft.name) % 3],
-        online: true,
-        ts: Date.now(),
-        messages: [],
-        moments: []
+      foot.innerHTML = [
+        '<button class="arc-ghost is-narrow" type="button" data-export>导出</button>',
+        '<button class="arc-ghost is-narrow is-danger" type="button" data-del>删除</button>',
+        '<button class="arc-primary" type="button" data-edit>编辑档案</button>'
+      ].join('');
+
+      foot.querySelector('[data-edit]').addEventListener('click', () => {
+        isEditing = true;
+        form = Object.assign({}, src);
+        paint();
+      });
+      foot.querySelector('[data-export]').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(src, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (src.name || 'character') + '.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+        Miya.toast('已导出 JSON');
+      });
+      foot.querySelector('[data-del]').addEventListener('click', () => {
+        dialog('删掉「' + (src.name || 'UNNAMED') + '」？', '聊天记录和动态会一起消失，不能恢复。', '删除', () => {
+          const arr = load().filter((x) => x.id !== src.id);
+          save(arr);
+          Miya.toast('已删除');
+          currentTab = 'contacts';
+          location.hash = '#/app/chat';
+        });
+      });
+    }
+
+    /* ---------- 保存 ---------- */
+    function commit() {
+      const now = Date.now();
+      const clean = {
+        name: (form.name || '').trim() || src.name || 'UNNAMED',
+        avatar: form.avatar || '',
+        tags: form.tags.slice(0, 8),
+        timeZone: normalizeTZ(form.timeZone),
+        polaroidStyle: clamp(form.polaroidStyle | 0, 0, 4),
+        polaroidSize: form.polaroidSize || 'random',
+        imageX: clamp(Number(form.imageX) || 0, 0, 100),
+        imageY: clamp(Number(form.imageY) || 0, 0, 100),
+        imageZoom: clamp(Number(form.imageZoom) || 1, 1, 3),
+        persona: form.persona || '',
+        personality: form.personality || '',
+        briefPersona: form.briefPersona || ''
       };
 
-      contact.messages.push({
-        type: 'system',
-        text: ME.name + ' 已添加了 ' + draft.name + '，现在可以开始聊天了。',
-        t: t
-      });
-      if (text) contact.messages.push({ from: 'me', type: 'text', text: text, t: t });
+      const arr = load();
 
-      contact.moments.push({
-        id: 'sys' + Date.now(), ts: Date.now(), time: '刚刚',
-        text: '加入了小手机', system: true, likes: 0, liked: false
-      });
+      if (isNew) {
+        const newId = 'char_' + now.toString(36);
+        const c = Object.assign({}, clean, {
+          id: newId,
+          wechatID: form.wechatID || genWechatID(),
+          cls: 'is-' + 'abc'[hash(clean.name) % 3],
+          online: true,
+          ts: now,
+          createdAt: now,
+          updatedAt: now,
+          messages: [],
+          moments: []
+        });
+        c.messages.push({
+          type: 'system',
+          text: ME.name + ' 已添加了 ' + c.name + '，现在可以开始聊天了。',
+          t: nowText()
+        });
+        c.moments.push({
+          id: 'sys' + now, ts: now, time: '刚刚',
+          text: '加入了小手机', system: true, likes: 0, liked: false
+        });
+        arr.push(c);
+        save(arr);
 
-      arr.push(contact);
+        src = c;
+        form = Object.assign({}, c);
+        isEditing = false;
+        Miya.toast('档案已保存');
+        step = 'greet';
+        paint();
+        return;
+      }
+
+      const idx = arr.findIndex((x) => x.id === src.id);
+      if (idx < 0) { leave(); return; }
+      arr[idx] = Object.assign({}, arr[idx], clean, { updatedAt: now });
       save(arr);
 
-      Miya.toast('已创建 ' + draft.name);
+      src = Object.assign({}, arr[idx]);
+      form = Object.assign({}, arr[idx]);
+      isEditing = false;
+      Miya.toast('已保存');
+      paint();
+    }
+
+    function finishChat(text) {
+      const arr = load();
+      const i = arr.findIndex((x) => x.id === src.id);
+      if (i >= 0) {
+        arr[i].messages = arr[i].messages || [];
+        if (text) arr[i].messages.push({ from: 'me', type: 'text', text: text, t: nowText() });
+        save(arr);
+      }
       currentTab = 'chat';
-      location.hash = '#/app/chat/' + contact.id;
+      location.hash = '#/app/chat/' + src.id;
     }
 
     function paint(keep) {
       const top = scroll.scrollTop;
-      scroll.innerHTML = step === 'sheet' ? sheetHTML() : greetHTML();
-      if (step === 'sheet') {
-        bindSheet();
-      } else {
+      scroll.innerHTML = step === 'greet' ? greetHTML() : sheetHTML();
+      if (step === 'greet') {
         const g = scroll.querySelector('[data-greeting]');
         g.addEventListener('input', () => { greeting = g.value; });
         setTimeout(() => g.focus(), 60);
+      } else {
+        bindSheet();
       }
       paintFoot();
       scroll.scrollTop = keep ? top : 0;
@@ -839,7 +1276,7 @@
       '<div class="oq-app oq-thread">',
       '  <header class="oq-nav">',
       '    <button class="oq-nav-btn" type="button" data-back aria-label="返回">' + chevronLeft() + '</button>',
-      '    <div class="oq-nav-mid">',
+      '    <div class="oq-nav-mid" data-profile>',
       '      <span class="oq-nav-name">' + esc(c.note || c.name) + '</span>',
       '      <span class="oq-nav-state"><i class="oq-dot' + (c.online === false ? ' is-off' : '') + '"></i>' + (c.online === false ? '离线' : '在线') + '</span>',
       '    </div>',
@@ -889,8 +1326,12 @@
       location.hash = '#/app/chat';
     });
 
+    host.querySelector('[data-profile]').addEventListener('click', () => {
+      location.hash = '#/app/chat/char/' + c.id;
+    });
+
     host.querySelector('[data-menu]').addEventListener('click', () => {
-      Miya.toast('聊天设置还没接');
+      location.hash = '#/app/chat/char/' + c.id;
     });
 
     Miya.$$('[data-tool]', host).forEach((btn) => {
@@ -1032,8 +1473,9 @@
     subtitle: '消息 · 联系人 · 动态',
     render(host, ctx) {
       const param = ctx && ctx.param ? ctx.param : '';
-      if (param === 'new') { addFriendView(host); return; }
+      if (param === 'new') { archiveView(host, ''); return; }
       if (param === 'requests') { requestsView(host); return; }
+      if (param.indexOf('char/') === 0) { archiveView(host, param.slice(5)); return; }
       if (param) { threadView(host, param); return; }
       shell(host);
     }
