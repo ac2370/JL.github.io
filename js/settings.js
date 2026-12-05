@@ -827,7 +827,9 @@
         const src = item.url || (item.b64_json ? 'data:image/png;base64,' + item.b64_json : '');
         if (!src) throw new Error('返回里没有图片地址');
 
-        out.innerHTML = '<img class="st-res-img" src="' + src + '" alt="生图结果">';
+        out.innerHTML = '<img class="st-res-img" src="' + src + '" alt="生图结果">' +
+          '<button class="st-btn" type="button" data-saveimg>存入相册</button>';
+        out._src = src;
       })
       .catch((err) => {
         const msg = String((err && err.message) || err);
@@ -1048,6 +1050,19 @@
       if (e.target.closest('[data-testchat]')) { runPing(host); return; }
       if (e.target.closest('[data-testimg]')) { runImage(host); return; }
       if (e.target.closest('[data-testtts]')) { runTTS(host); return; }
+
+      /* ---- 生成的图存进相册 ---- */
+      if (e.target.closest('[data-saveimg]')) {
+        const out = host.querySelector('[data-result="image"]');
+        const src = out && out._src;
+        if (!src) return;
+        if (!Miya.Photos) { Miya.toast('相册还没加载好'); return; }
+        Miya.toast('正在存…');
+        Miya.Photos.save(src, { name: '生成图片', kind: 'ai' }).catch((err) => {
+          Miya.toast('没存上：' + String((err && err.message) || err));
+        });
+        return;
+      }
     };
 
     /* 滑块与输入 */
