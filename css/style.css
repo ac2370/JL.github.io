@@ -3203,6 +3203,61 @@ input:checked + .ci-switch::after{transform:translateX(18px);}
   color:#9a94a4;
 }
 
+/* 记忆 / 主动：数字输入与摘要卡 */
+.ci-num{
+  margin-left:auto;
+  flex:none;
+  width:58px;
+  padding:5px 6px;
+  border:1px solid #ddd8e2;
+  border-radius:7px;
+  background:#faf9fb;
+  color:#2a2830;
+  font:inherit;
+  font-size:12.5px;
+  text-align:center;
+  outline:none;
+  -moz-appearance:textfield;
+  appearance:textfield;
+}
+.ci-num::-webkit-outer-spin-button,
+.ci-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+.ci-num:focus{border-color:#b9b3c4;background:#fff;}
+.ci-num + .ci-unit{
+  flex:none;
+  margin-left:6px;
+  font-size:11px;
+  color:#948e9e;
+}
+.ci-memo{
+  padding:13px 14px;
+  border-radius:12px;
+  background:#fff;
+  box-shadow:0 1px 3px rgba(40,38,50,.06);
+  font-size:12px;
+  line-height:1.85;
+  color:#3a3742;
+  letter-spacing:.2px;
+  word-break:break-word;
+}
+
+/* 会话列表上的未读点 */
+.oq-unread{
+  display:inline-grid;
+  place-items:center;
+  min-width:15px;
+  height:15px;
+  margin-left:5px;
+  padding:0 4px;
+  border-radius:8px;
+  background:#3a3a3d;
+  color:#fff;
+  font-size:9px;
+  font-style:normal;
+  line-height:1;
+  vertical-align:1px;
+}
+
 /* 查找聊天记录 */
 .ci-search{
   display:flex;
