@@ -319,10 +319,17 @@
         '</header>'
       ].join('');
     }
+    if (tab === 'moments') {
+      return [
+        '<header class="oq-head">',
+        '  <span class="oq-head-title">动态</span>',
+        '  <button class="oq-plus" type="button" data-postnew aria-label="发布动态">' + plusIcon() + '</button>',
+        '</header>'
+      ].join('');
+    }
     return [
-      '<header class="oq-head">',
-      '  <span class="oq-head-title">' + (tab === 'contacts' ? '联系人' : '动态') + '</span>',
-      '  <button class="oq-plus" type="button" data-new aria-label="添加朋友">' + plusIcon() + '</button>',
+      '<header class="oq-head is-plain">',
+      '  <span class="oq-head-title">联系人</span>',
       '</header>'
     ].join('');
   }
@@ -366,9 +373,11 @@
       });
     });
 
-    host.querySelector('[data-new]').addEventListener('click', () => {
-      location.hash = '#/app/chat/new';
-    });
+    const addBtn = host.querySelector('[data-new]');
+    if (addBtn) addBtn.addEventListener('click', () => { location.hash = '#/app/chat/new'; });
+
+    const postNew = host.querySelector('[data-postnew]');
+    if (postNew) postNew.addEventListener('click', () => { location.hash = '#/app/chat/post'; });
 
     /* 点左上角自己的头像 → 回桌面 */
     const home = host.querySelector('[data-home]');
@@ -463,7 +472,7 @@
     }
 
     if (!filtered.length) {
-      html += emptyBox(kw ? '没有找到这个人' : '还没有联系人', kw ? '换个名字试试' : '点右上角的 +，建一个人');
+      html += emptyBox(kw ? '没有找到这个人' : '还没有联系人', kw ? '换个名字试试' : '去「新的朋友」里加一个人');
     } else {
       letters.forEach((L) => {
         html += '<div class="oq-letter-head" data-letter="' + L + '">' + L + '</div>';
@@ -513,27 +522,35 @@
   }
 
   /* ---------- 3.3 动态 ---------- */
-  function momentsView(host, list) {
+  let momentKw = '';
+
+  function feedPool() {
     const all = [];
-    list.classList.add('is-feed');
     load().forEach((c) => {
       (c.moments || []).forEach((m) => all.push({ who: c, m: m }));
     });
     all.sort((a, b) => (b.m.ts || 0) - (a.m.ts || 0));
+    return all;
+  }
 
-    list.innerHTML = [
-      '<div class="oq-feed">',
-      '  <form class="oq-compose-card" data-post>',
-      '    <input type="text" name="text" placeholder="这一刻想留下什么…" maxlength="120" autocomplete="off">',
-      '    <button type="submit">发布</button>',
-      '  </form>',
-      all.length
-        ? all.map((it) => postHTML(it.who, it.m)).join('')
-        : emptyBox('还没有动态', '添加联系人之后，他发的东西会出现在这里'),
-      '</div>'
-    ].join('');
+  function feedHTML(kw) {
+    let all = feedPool();
+    const k = String(kw || '').trim().toLowerCase();
+    if (k) {
+      all = all.filter((it) =>
+        String(it.m.text || '').toLowerCase().indexOf(k) >= 0 ||
+        String(it.who.note || it.who.name || '').toLowerCase().indexOf(k) >= 0);
+    }
+    if (!all.length) {
+      return k
+        ? emptyBox('没有找到相关的动态', '换个词试试')
+        : emptyBox('还没有动态', '点右上角的 +，发第一条');
+    }
+    return all.map((it) => postHTML(it.who, it.m)).join('');
+  }
 
-    Miya.$$('[data-like]', list).forEach((btn) => {
+  function bindLikes(root) {
+    Miya.$$('[data-like]', root).forEach((btn) => {
       btn.addEventListener('click', () => {
         const arr = load();
         const owner = findContact(arr, btn.dataset.who);
@@ -541,34 +558,55 @@
         const one = (owner.moments || []).filter((x) => x.id === btn.dataset.like)[0];
         if (!one) return;
         one.liked = !one.liked;
-        one.likes += one.liked ? 1 : -1;
+        one.likes = (one.likes || 0) + (one.liked ? 1 : -1);
         save(arr);
         btn.classList.toggle('is-on', one.liked);
         btn.querySelector('span').textContent = one.likes;
       });
     });
+  }
 
-    const form = list.querySelector('[data-post]');
-    form.addEventListener('submit', (e) => {
+  function momentsView(host, list) {
+    list.classList.add('is-feed');
+    list.innerHTML = [
+      '<div class="oq-feed">',
+      '  <div class="oq-msearch">' + searchIcon() +
+        '<input type="text" data-msearch placeholder="搜索动态" value="' + esc(momentKw) + '" autocomplete="off" enterkeyhint="search">' +
+        '</div>',
+      '  <div class="oq-feed-list" data-mlist>' + feedHTML(momentKw) + '</div>',
+      '</div>'
+    ].join('');
+
+    const box = list.querySelector('[data-mlist]');
+    bindLikes(box);
+
+    const input = list.querySelector('[data-msearch]');
+    let timer = 0;
+    const apply = () => {
+      box.innerHTML = feedHTML(momentKw);
+      bindLikes(box);
+    };
+    input.addEventListener('input', () => {
+      momentKw = input.value;
+      clearTimeout(timer);
+      timer = setTimeout(apply, 120);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
       e.preventDefault();
-      const input = form.querySelector('input');
-      const text = input.value.trim();
-      if (!text) { Miya.toast('先写点内容吧'); return; }
-
-      const arr = load();
-      if (!findContact(arr, ME.id)) {
-        arr.push({ id: ME.id, name: ME.name, cls: 'is-a', note: '', number: '', messages: [], moments: [], ts: Date.now() });
-      }
-      findContact(arr, ME.id).moments.unshift({
-        id: 'my' + Date.now(), ts: Date.now(), time: '刚刚', text: text, likes: 0, liked: false
-      });
-      save(arr);
-      Miya.toast('已发布');
-      paint(host);
+      clearTimeout(timer);
+      apply();
+      input.blur();
     });
   }
 
   function postHTML(who, m) {
+    const imgs = (m.images || []).filter(Boolean).slice(0, 9);
+    const grid = imgs.length
+      ? '  <div class="oq-post-imgs is-' + imgs.length + '">' +
+        imgs.map((src) => '<span class="oq-post-img"><img src="' + esc(src) + '" alt="" loading="lazy"></span>').join('') +
+        '</div>'
+      : '';
     return [
       '<article class="oq-post">',
       '  <div class="oq-post-top">',
@@ -576,7 +614,8 @@
       '    <span class="oq-post-name">' + esc(who.note || who.name) + '</span>',
       '    <span class="oq-post-time">' + esc(m.time || '') + '</span>',
       '  </div>',
-      '  <p class="oq-post-text">' + esc(m.text) + '</p>',
+      m.text ? '  <p class="oq-post-text">' + esc(m.text) + '</p>' : '',
+      grid,
       m.system ? '' : [
         '  <div class="oq-post-foot">',
         '    <button class="oq-post-act' + (m.liked ? ' is-on' : '') + '" type="button" data-like="' + esc(m.id) + '" data-who="' + esc(who.id) + '">',
@@ -587,6 +626,137 @@
       ].join(''),
       '</article>'
     ].join('');
+  }
+
+  /* ---------- 3.4 发布动态（文字 / 图片 / 图文） ---------- */
+  function compressPic(file) {
+    return new Promise((resolve, reject) => {
+      if (!/^image\//.test(file.type || '')) { reject(new Error('不是图片')); return; }
+      const fr = new FileReader();
+      fr.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const MAX = 1280;
+          let w = img.naturalWidth || img.width || 1;
+          let h = img.naturalHeight || img.height || 1;
+          const k = Math.min(1, MAX / Math.max(w, h));
+          w = Math.max(1, Math.round(w * k));
+          h = Math.max(1, Math.round(h * k));
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          const g = cv.getContext('2d');
+          g.fillStyle = '#ffffff';
+          g.fillRect(0, 0, w, h);
+          g.drawImage(img, 0, 0, w, h);
+          try { resolve(cv.toDataURL('image/jpeg', 0.82)); }
+          catch (e) { reject(e); }
+        };
+        img.onerror = () => reject(new Error('读不出来'));
+        img.src = fr.result;
+      };
+      fr.onerror = () => reject(new Error('读不出来'));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function postView(host) {
+    enterFull();
+    let pics = [];
+    let text = '';
+    let busy = false;
+
+    host.className = 'app-page oq-host';
+    host.innerHTML = [
+      '<div class="oq-app oq-pub">',
+      '  <header class="pub-top">',
+      '    <button class="pub-back" type="button" data-cancel aria-label="返回">' + chevronLeft() + '</button>',
+      '    <span class="pub-title">发布动态</span>',
+      '    <button class="pub-send" type="button" data-send disabled>发布</button>',
+      '  </header>',
+      '  <div class="pub-scroll">',
+      '    <textarea class="pub-text" data-text maxlength="800" rows="6" placeholder="这一刻想留下什么…"></textarea>',
+      '    <div class="pub-pics" data-pics></div>',
+      '    <input type="file" accept="image/*" multiple hidden data-file>',
+      '  </div>',
+      '</div>'
+    ].join('');
+
+    const ta = host.querySelector('[data-text]');
+    const picsBox = host.querySelector('[data-pics]');
+    const file = host.querySelector('[data-file]');
+    const send = host.querySelector('[data-send]');
+
+    const sync = () => { send.disabled = busy || (!text.trim() && !pics.length); };
+
+    function drawPics() {
+      const cells = pics.map((src, i) => [
+        '<span class="pub-pic">',
+        '  <img src="' + src + '" alt="">',
+        '  <button class="pub-pic-del" type="button" data-del="' + i + '" aria-label="删掉">' + closeIcon() + '</button>',
+        '</span>'
+      ].join('')).join('');
+      const adder = pics.length < 9
+        ? '<button class="pub-add" type="button" data-pick aria-label="添加图片">' + imageIcon() + '<em>' + (pics.length ? '' : '图片') + '</em></button>'
+        : '';
+      picsBox.innerHTML = cells + adder;
+      sync();
+    }
+
+    ta.addEventListener('input', () => { text = ta.value; sync(); });
+    setTimeout(() => { try { ta.focus(); } catch (e) {} }, 60);
+
+    host.querySelector('[data-cancel]').addEventListener('click', () => {
+      if ((text.trim() || pics.length) && !window.confirm('放弃这条动态？')) return;
+      location.hash = '#/app/chat';
+    });
+
+    picsBox.addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del]');
+      if (del) { pics.splice(Number(del.dataset.del), 1); drawPics(); return; }
+      if (e.target.closest('[data-pick]')) file.click();
+    });
+
+    file.addEventListener('change', () => {
+      const files = Array.prototype.slice.call(file.files || []).slice(0, 9 - pics.length);
+      file.value = '';
+      if (!files.length) return;
+      busy = true; sync();
+      Promise.all(files.map((f) => compressPic(f).catch(() => ''))).then((arr) => {
+        const ok = arr.filter(Boolean);
+        ok.forEach((src) => { if (pics.length < 9) pics.push(src); });
+        busy = false;
+        drawPics();
+        if (!ok.length) Miya.toast('这几张图读不出来');
+      });
+    });
+
+    send.addEventListener('click', () => {
+      const t = text.trim();
+      if (!t && !pics.length) { Miya.toast('写点什么再发吧'); return; }
+
+      const arr = load();
+      if (!findContact(arr, ME.id)) {
+        arr.push({ id: ME.id, name: ME.name, cls: 'is-a', note: '', number: '', messages: [], moments: [], ts: Date.now() });
+      }
+      findContact(arr, ME.id).moments.unshift({
+        id: 'my' + Date.now(),
+        ts: Date.now(),
+        time: '刚刚',
+        text: t,
+        images: pics.slice(),
+        likes: 0,
+        liked: false
+      });
+      try { save(arr); }
+      catch (e) { Miya.toast('图片太大，存不下了'); return; }
+
+      momentKw = '';
+      currentTab = 'moments';
+      Miya.toast('已发布');
+      location.hash = '#/app/chat';
+    });
+
+    drawPics();
   }
 
   function bindOpen(root) {
@@ -1255,7 +1425,7 @@
         c.messages.push({
           type: 'system',
           text: ME.name + ' 已添加了 ' + c.name + '，现在可以开始聊天了。',
-          t: nowText()
+          t: nowText(), ts: Date.now()
         });
         c.moments.push({
           id: 'sys' + now, ts: now, time: '刚刚',
@@ -1290,7 +1460,7 @@
       const i = arr.findIndex((x) => x.id === src.id);
       if (i >= 0) {
         arr[i].messages = arr[i].messages || [];
-        if (text) arr[i].messages.push({ from: 'me', type: 'text', text: text, t: nowText() });
+        if (text) arr[i].messages.push({ from: 'me', type: 'text', text: text, t: nowText(), ts: Date.now() });
         save(arr);
       }
       currentTab = 'chat';
@@ -1512,7 +1682,7 @@
       quoting = null;
       editing = null;
       paintBar();
-      target.messages.push({ from: 'me', type: 'text', text: text, t: nowText(), quote: q || undefined });
+      target.messages.push({ from: 'me', type: 'text', text: text, t: nowText(), ts: Date.now(), quote: q || undefined });
       target.ts = Date.now();
       save(arr);
       renderLog();
@@ -1521,7 +1691,7 @@
         const arr0 = load();
         const t0 = findContact(arr0, id);
         if (t0) {
-          t0.messages.push({ type: 'system', text: '消息已发出，但被对方拒收了。', t: nowText() });
+          t0.messages.push({ type: 'system', text: '消息已发出，但被对方拒收了。', t: nowText(), ts: Date.now() });
           save(arr0);
           renderLog();
         }
@@ -1632,7 +1802,7 @@
       if (st) {
         const src = loadStk()[parseInt(st.dataset.stk, 10)];
         if (!src) return;
-        commit((t) => t.messages.push({ from: 'me', type: 'sticker', img: src, t: nowText() }));
+        commit((t) => t.messages.push({ from: 'me', type: 'sticker', img: src, t: nowText(), ts: Date.now() }));
         requestReply();
         return;
       }
@@ -1721,7 +1891,7 @@
     });
 
     function sendImage(data) {
-      commit((t) => t.messages.push({ from: 'me', type: 'image', img: data, t: nowText() }));
+      commit((t) => t.messages.push({ from: 'me', type: 'image', img: data, t: nowText(), ts: Date.now() }));
       requestReply();
     }
 
@@ -1767,7 +1937,7 @@
         commit((t) => t.messages.push({
           from: 'me', type: 'file',
           name: f.name, size: f.size, mime: f.type || '',
-          data: fr.result, t: nowText()
+          data: fr.result, t: nowText(), ts: Date.now()
         }));
         requestReply();
       };
@@ -1824,7 +1994,7 @@
         if (num > 2000) { Miya.toast('单个红包最多 2000'); return; }
         const note = (sh.box.querySelector('[data-red-note]').value || '').trim() || '恭喜发财，大吉大利';
         sh.close();
-        commit((t) => t.messages.push({ from: 'me', type: 'red', amount: num.toFixed(2), note: note, t: nowText() }));
+        commit((t) => t.messages.push({ from: 'me', type: 'red', amount: num.toFixed(2), note: note, t: nowText(), ts: Date.now() }));
         requestReply();
       });
     }
@@ -1858,7 +2028,7 @@
         const place = (sh.box.querySelector('[data-loc-name]').value || '').trim();
         if (!place) { Miya.toast('写个地名吧'); return; }
         sh.close();
-        commit((t) => t.messages.push({ from: 'me', type: 'location', place: place, addr: coords, t: nowText() }));
+        commit((t) => t.messages.push({ from: 'me', type: 'location', place: place, addr: coords, t: nowText(), ts: Date.now() }));
         requestReply();
       });
     }
@@ -2018,7 +2188,7 @@
         if (!blob.size) { Miya.toast('这段没录到声音'); return; }
         const fr = new FileReader();
         fr.onload = () => {
-          commit((t) => t.messages.push({ from: 'me', type: 'voice', dur: dur, audio: fr.result, t: nowText() }));
+          commit((t) => t.messages.push({ from: 'me', type: 'voice', dur: dur, audio: fr.result, t: nowText(), ts: Date.now() }));
           requestReply();
         };
         fr.readAsDataURL(blob);
@@ -2307,7 +2477,7 @@
         from: 'them', type: 'text', text: parsed.text,
         st: parsed.status || '', inner: parsed.inner || '',
         think: parsed.think || '',
-        t: nowText()
+        t: nowText(), ts: Date.now()
       });
       t2.ts = Date.now();
       save(arr2);
@@ -2884,6 +3054,10 @@
       ].join('')
       : '';
 
+    /* 气泡下面贴着头像那一侧的时间 */
+    const stamp = timeLabel(m);
+    const timeHtml = stamp ? '<div class="oq-time">' + esc(stamp) + '</div>' : '';
+
     return [
       '<div class="oq-row ' + side + '" data-msg="' + (idx == null ? '' : idx) + '">',
       ava,
@@ -2891,9 +3065,27 @@
       thinkBox,
       inner,
       meta,
+      timeHtml,
       '  </div>',
       '</div>'
     ].join('');
+  }
+
+  /* 有 ts 用 ts，老消息只有 HH:MM 就退回它 */
+  function timeLabel(m) {
+    const ts = Number(m && m.ts) || 0;
+    if (!ts) return m && m.t ? String(m.t) : '';
+    const d = new Date(ts);
+    const hh = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const now = new Date();
+    const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    if (sameDay) return hh;
+    const y = new Date(now.getTime());
+    y.setDate(y.getDate() - 1);
+    const isY = d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate();
+    if (isY) return '昨天 ' + hh;
+    const sameYear = d.getFullYear() === now.getFullYear();
+    return (sameYear ? '' : d.getFullYear() + '年') + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hh;
   }
 
   function gapMinutes(a, b) {
@@ -2970,6 +3162,7 @@
       const param = ctx && ctx.param ? ctx.param : '';
       if (param === 'new') { archiveView(host, ''); return; }
       if (param === 'requests') { requestsView(host); return; }
+      if (param === 'post') { postView(host); return; }
       if (param.indexOf('char/') === 0) { archiveView(host, param.slice(5)); return; }
       if (param.indexOf('info/') === 0) { infoView(host, param.slice(5)); return; }
       if (param) { threadView(host, param); return; }
