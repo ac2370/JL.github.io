@@ -29,13 +29,32 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: messages })
       });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
-      return (data && data.reply) || '';
+      const data = await res.json().catch(() => null);
+      if (data && data.error) return { error: data.error, message: data.message || '' };
+      if (!res.ok) return { error: 'http_' + res.status };
+      return { reply: (data && data.reply) || '' };
     } catch (err) {
-      console.warn('[chat] Netlify Function 不可用：', err);
-      return '';
+      console.warn('[chat] 后端函数不可用：', err);
+      return { error: 'offline' };
     }
+  }
+
+  /* 人设 → system prompt。规则写死几条，能明显压掉「AI 味」 */
+  function systemPrompt(c) {
+    const bits = ['你正在扮演「' + (c.name || '一个人') + '」，用手机和「' + ME.name + '」聊天。'];
+    if (c.persona) bits.push('【人设】\n' + c.persona);
+    if (c.personality) bits.push('【性格】\n' + c.personality);
+    if (c.briefPersona) bits.push('【关系摘要】\n' + c.briefPersona);
+    if (c.tags && c.tags.length) bits.push('【标签】' + c.tags.join('、'));
+    bits.push([
+      '【聊天规则】',
+      '1. 只写这个人会发出来的消息，不要旁白、不要动作描写、不要括号里的心理活动。',
+      '2. 一次 1~2 句，短、口语，像真的在发手机消息。',
+      '3. 不要复述对方刚说的话，不要每句都反问。',
+      '4. 不知道的就含糊带过，不要编造设定以外的身份和经历。',
+      '5. 不要提你是 AI，也不要跳出角色解释自己。'
+    ].join('\n'));
+    return bits.join('\n\n');
   }
 
   /* ============ 1. 数据 ============ */
@@ -85,6 +104,7 @@
     o.briefPersona = o.briefPersona || '';
     o.createdAt = o.createdAt || o.ts || Date.now();
     o.updatedAt = o.updatedAt || o.ts || Date.now();
+    o.auto = o.auto !== false;
     return o;
   }
 
@@ -246,7 +266,7 @@
     if (tab === 'chat') {
       return [
         '<header class="oq-head">',
-        '  <span class="oq-face is-a">' + esc(ME.face) + '</span>',
+        '  <span class="oq-face is-a oq-home" role="button" tabindex="0" data-home aria-label="回到桌面">' + esc(ME.face) + '</span>',
         '  <div class="oq-me">',
         '    <div class="oq-me-info">',
         '      <span class="oq-me-name">' + esc(ME.name) + '<i class="oq-dot is-off"></i></span>',
@@ -307,6 +327,19 @@
     host.querySelector('[data-new]').addEventListener('click', () => {
       location.hash = '#/app/chat/new';
     });
+
+    /* 点左上角自己的头像 → 回桌面 */
+    const home = host.querySelector('[data-home]');
+    if (home) {
+      const goHome = () => {
+        currentTab = 'chat';
+        Miya.closeApp();
+      };
+      home.addEventListener('click', goHome);
+      home.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); }
+      });
+    }
 
     const input = host.querySelector('[data-filter]');
     if (input) {
@@ -1101,8 +1134,7 @@
       }
 
       foot.innerHTML = [
-        '<button class="arc-ghost is-narrow" type="button" data-export>导出</button>',
-        '<button class="arc-ghost is-narrow is-danger" type="button" data-del>删除</button>',
+        '<button class="arc-ghost is-danger" type="button" data-del>删除</button>',
         '<button class="arc-primary" type="button" data-edit>编辑档案</button>'
       ].join('');
 
@@ -1110,15 +1142,6 @@
         isEditing = true;
         form = Object.assign({}, src);
         paint();
-      });
-      foot.querySelector('[data-export]').addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify(src, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = (src.name || 'character') + '.json';
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-        Miya.toast('已导出 JSON');
       });
       foot.querySelector('[data-del]').addEventListener('click', () => {
         dialog('删掉「' + (src.name || 'UNNAMED') + '」？', '聊天记录和动态会一起消失，不能恢复。', '删除', () => {
@@ -1158,6 +1181,7 @@
           wechatID: form.wechatID || genWechatID(),
           cls: 'is-' + 'abc'[hash(clean.name) % 3],
           online: true,
+          auto: true,
           ts: now,
           createdAt: now,
           updatedAt: now,
@@ -1363,30 +1387,52 @@
       input.value = '';
       renderLog();
 
-      if (!target.auto) return;
+      if (target.auto === false) return;
 
       sending = true;
       const typing = document.createElement('div');
       typing.className = 'oq-row them';
-      typing.innerHTML = avatar(target) + '<div class="oq-cell"><div class="oq-bubble">对方正在输入…</div></div>';
+      typing.innerHTML = avatar(target) + '<div class="oq-cell"><div class="oq-bubble is-typing"><i></i><i></i><i></i></div></div>';
       log.appendChild(typing);
       log.scrollTop = log.scrollHeight;
 
-      const history = target.messages.slice(-12).map((m) => ({
-        role: m.from === 'me' ? 'user' : 'assistant',
-        content: m.type === 'text' ? m.text : ('[' + m.type + ']')
-      }));
-      const reply = await askAI(history);
-      sending = false;
+      const history = target.messages
+        .filter((m) => m.type !== 'system')
+        .slice(-14)
+        .map((m) => ({
+          role: m.from === 'me' ? 'user' : 'assistant',
+          content: m.type === 'text'
+            ? m.text
+            : '（发了一条' + (m.type === 'voice' ? '语音' : m.type === 'transfer' ? '转账' : '图片') + '）'
+        }));
 
+      /* 有世界层就用它组装（世界书 + 卷宗 + 绑定），没有就退回单段人设 */
+      const messages = (window.Miya && Miya.World)
+        ? Miya.World.buildMessages(target, history, ME.name)
+        : [{ role: 'system', content: systemPrompt(target) }].concat(history);
+
+      const started = Date.now();
+      const result = await askAI(messages);
+      const waited = Date.now() - started;
+      if (waited < 700) await new Promise((r) => setTimeout(r, 700 - waited));
+
+      sending = false;
       if (typing.parentNode) typing.parentNode.removeChild(typing);
       if (!document.body.contains(log)) return;
-      if (!reply) { Miya.toast('对方还没上线'); return; }
+
+      if (!result.reply) {
+        const hint = result.error === 'not_configured' ? '后端还没配 key'
+          : result.error === 'offline' ? '后端函数没起来'
+            : result.error === 'timeout' ? '对方想了太久'
+              : '对方还没上线';
+        Miya.toast(hint);
+        return;
+      }
 
       const arr2 = load();
       const target2 = findContact(arr2, id);
       if (!target2) return;
-      target2.messages.push({ from: 'them', type: 'text', text: reply, t: nowText() });
+      target2.messages.push({ from: 'them', type: 'text', text: result.reply, t: nowText() });
       target2.ts = Date.now();
       save(arr2);
       renderLog();
@@ -1466,6 +1512,17 @@
   const bankIcon = () => S('<rect x="3" y="6" width="18" height="12" rx="2.4"/><path d="M3 10.4h18M6.6 14.6h3.2"/>');
 
   /* ============ 8. 注册 ============ */
+  /* 世界层要按 id 反查名字（卷宗关系文本用），这里暴露一个只读入口 */
+  Miya.ChatPeek = {
+    nameOf(id) {
+      const c = findContact(load(), id);
+      return c ? c.name : '';
+    },
+    list() {
+      return load().map((c) => ({ id: c.id, name: c.name, avatar: c.avatar || '' }));
+    }
+  };
+
   Miya.register({
     id: 'chat',
     name: '聊天',
