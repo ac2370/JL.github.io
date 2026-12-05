@@ -963,6 +963,9 @@ body.is-opaque .glass-card{background:#f8f9fa;}
   font-size:16px;letter-spacing:0;
   vertical-align:super;margin-left:1px;font-weight:400;
 }
+.wm-temp.is-none{
+  font-size:24px;letter-spacing:-1.5px;color:var(--ink-ghost);
+}
 .wm-desc{
   margin:5px 0 0;
   font-size:9px;letter-spacing:.5px;color:var(--ink-soft);
@@ -981,6 +984,79 @@ body.is-opaque .glass-card{background:#f8f9fa;}
 [data-state="loading"] .wm-range span{opacity:.32;}
 .wm-skeleton{opacity:.32;}
 .weather-mini{transition:opacity .28s ease;}
+/* 城市名可能变成「乌鲁木齐」这种更长的，收到装不下就省略 */
+.wm-city{max-width:72%;overflow:hidden;text-overflow:ellipsis;}
+
+/* ---------------- 天气 App ---------------- */
+.wx-card{
+  padding:20px 18px 16px;
+  text-align:center;
+}
+.wx-card.is-empty{padding:30px 18px 26px;}
+.wx-blank{
+  width:50px;height:50px;margin:16px auto 0;
+  color:rgba(120,126,132,.34);
+}
+.wx-blank svg{width:100%;height:100%;display:block;}
+.wx-city{
+  margin:0;
+  font-size:9px;letter-spacing:1.6px;
+  color:var(--ink-ghost);text-transform:uppercase;
+}
+.wx-main{
+  display:flex;align-items:center;justify-content:center;gap:14px;
+  margin-top:6px;
+}
+.wx-temp{
+  font-size:58px;font-weight:200;line-height:1;
+  letter-spacing:-3px;color:var(--ink);
+  font-variant-numeric:tabular-nums;
+}
+.wx-temp i{
+  font-style:normal;font-size:24px;font-weight:300;
+  letter-spacing:0;vertical-align:super;margin-left:1px;
+}
+.wx-ic{width:52px;height:52px;flex:none;color:var(--ink-soft);}
+.wx-ic svg,.wx-day-ic svg{width:100%;height:100%;display:block;}
+.wx-desc{
+  margin:10px 0 0;
+  font-size:11.5px;letter-spacing:.4px;color:var(--ink-soft);
+}
+.wx-meta{
+  margin-top:14px;padding-top:12px;
+  display:flex;justify-content:center;flex-wrap:wrap;gap:6px 14px;
+  border-top:1px solid rgba(120,126,132,.16);
+  font-size:9px;letter-spacing:.3px;color:var(--ink-faint);
+}
+.wx-sun{
+  margin-top:11px;
+  display:flex;justify-content:center;gap:18px;
+  font-size:9px;letter-spacing:.5px;color:var(--ink-ghost);
+}
+.wx-day-ic{width:20px;height:20px;flex:none;color:var(--ink-soft);}
+.wx-day .tagline{font-variant-numeric:tabular-nums;}
+.wx-foot{
+  margin:16px 2px 0;
+  font-size:8.5px;letter-spacing:.6px;color:var(--ink-ghost);
+  text-align:center;
+}
+.wx-tip{
+  margin:0 0 12px;
+  padding:11px 14px;
+  border-radius:14px;
+  background:rgba(255,255,255,.62);
+  border:1px solid rgba(255,255,255,.9);
+  font-size:10.5px;line-height:1.7;color:var(--ink-soft);
+}
+.wx-tip.is-warn{
+  background:rgba(246,238,232,.8);
+  border-color:rgba(206,186,170,.6);
+  color:#8a6a52;
+}
+/* 设置页里的实时预览行 */
+.st-wx-line{padding:2px 2px 12px;}
+.st-wx-line b{display:block;font-size:12.5px;letter-spacing:.2px;color:#26272a;}
+.st-wx-line span{display:block;margin-top:4px;font-size:10.5px;color:var(--ink-faint);}
 
 /* ---------------- 窄屏 ---------------- */
 @media (max-width:430px){
@@ -4753,6 +4829,11 @@ input:checked + .ci-switch::after{transform:translateX(18px);}
 }
 .st-btn:active{transform:scale(.99);}
 .st-btn.is-ghost{background:rgba(255,255,255,.5);color:var(--ink-soft);}
+.st-btn-wide{
+  flex:none;width:100%;height:44px;margin-top:14px;
+  background:rgba(255,255,255,.92);
+  border:1px solid rgba(120,126,132,.22);
+}
 .st-num{
   flex:0 0 auto;
   font-size:11.5px;
