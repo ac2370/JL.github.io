@@ -29,7 +29,7 @@
     chat: { title: '聊天', sub: '显示与上下文' },
     look: { title: '外观', sub: '桌面壁纸' },
     chatApi: { title: '对话模型', sub: '地址 · 密钥 · 模型' },
-    imageApi: { title: '生图模型', sub: '画幅 · 提示词 · Seed' },
+    imageApi: { title: '生图模型', sub: '画幅 · 画像 · 提示词' },
     voiceApi: { title: '语音模型', sub: '地址 · 音色 · 试听' },
     data: { title: '数据', sub: '导出与清理' },
     about: { title: '关于', sub: 'MIYA' }
@@ -172,7 +172,7 @@
       '<p class="st-group">接口</p>',
       '<div class="st-menu">',
       item('chatApi', 'bridge', '对话模型', '地址 · 密钥 · 拉取模型', chatVal),
-      item('imageApi', 'beautify', '生图模型', '画幅 · 提示词 · Seed', imgVal),
+      item('imageApi', 'beautify', '生图模型', '画幅 · 画像 · 提示词', imgVal),
       item('voiceApi', 'music', '语音模型', '地址 · 音色 · 试听', voiceVal),
       '</div>',
 
@@ -541,6 +541,86 @@
     ['16:9', '1365x768']
   ];
 
+  /* ---------------- 画像：锁脸用的参考照片 ---------------- */
+  const FACE_TIP = '「我」和每个角色各传一张正脸清楚的照片。聊天里让 TA 发照片、朋友圈配图、查手机相册，都按这个形象出图。带图的通道（GPT 这类）会把照片一起发过去保脸型，像不像看模型；NAI 这类只吃文字的，就靠下面那句长相描述。';
+
+  function faceRowHTML(k, name, rec) {
+    const img = (rec && rec.img) ? String(rec.img) : '';
+    const note = (rec && rec.note) ? String(rec.note) : '';
+    return [
+      '<div class="st-face" data-face="' + esc(k) + '">',
+      '  <button class="st-face-pic' + (img ? ' has' : '') + '" type="button" data-facepick="' + esc(k) + '" aria-label="上传参考照片">',
+      img ? '    <img src="' + esc(img) + '" alt="">' : '    <span>+</span>',
+      '  </button>',
+      '  <div class="st-face-main">',
+      '    <div class="st-face-top">',
+      '      <b>' + esc(name) + '</b>',
+      '      <span class="st-face-tag">' + (img ? '参考图已设' : '还没有图') + '</span>',
+      img ? '      <button class="st-mini" type="button" data-faceclear="' + esc(k) + '">清除</button>' : '',
+      '    </div>',
+      '    <input class="setting-input" type="text" data-facenote="' + esc(k) + '"',
+      '      value="' + esc(note) + '" placeholder="长相描述：短发、单眼皮、鼻梁高、偏瘦…"',
+      '      autocomplete="off" spellcheck="false">',
+      '  </div>',
+      '</div>'
+    ].join('');
+  }
+
+  function faceRowsHTML() {
+    const F = Miya.Face;
+    if (!F) return '<p class="st-note">画像模块没加载上，检查 js/face.js 是否在页面里。</p>';
+    const list = F.contacts() || [];
+    const rows = [faceRowHTML('me', '我', F.get('me'))];
+    list.forEach(function (c) {
+      if (!c || !c.id) return;
+      rows.push(faceRowHTML(c.id, c.note || c.name || '角色', F.get(c.id)));
+    });
+    return rows.join('');
+  }
+
+  function refillFaces(host) {
+    const box = host.querySelector('[data-faces]');
+    if (box) box.innerHTML = faceRowsHTML();
+  }
+
+  let facePickEl = null;
+  function pickFace(host, k) {
+    if (!Miya.Face) { Miya.toast('画像模块还没加载'); return; }
+    if (!facePickEl) {
+      facePickEl = document.createElement('input');
+      facePickEl.type = 'file';
+      facePickEl.accept = 'image/*';
+      facePickEl.hidden = true;
+      document.body.appendChild(facePickEl);
+    }
+    facePickEl.value = '';
+    facePickEl.onchange = function () {
+      const f = facePickEl.files && facePickEl.files[0];
+      if (!f) return;
+      Miya.toast('正在处理这张图…');
+      Miya.Face.pick(f)
+        .then(function (dataUrl) { return Miya.Face.set(k, { img: dataUrl }); })
+        .then(function () {
+          refillFaces(host);
+          Miya.toast('参考图已存');
+        })
+        .catch(function (err) {
+          Miya.toast('没读上：' + String((err && err.message) || err));
+        });
+    };
+    facePickEl.click();
+  }
+
+  function clearFace(host, k) {
+    if (!Miya.Face) return;
+    const rec = Miya.Face.get(k);
+    if (!rec || !rec.img) { Miya.toast('本来就没有图'); return; }
+    Miya.Face.set(k, { img: '' }).then(function () {
+      refillFaces(host);
+      Miya.toast('参考图已清掉');
+    });
+  }
+
   function imageApiHTML() {
     const c = Miya.api.get('image');
     const size = c.size || '1024x1024';
@@ -557,6 +637,10 @@
         '<b>' + s[0] + '</b><span>' + s[1] + '</span></button>'
       ).join(''),
       '</div>',
+
+      '<p class="st-group">画像</p>',
+      '<p class="st-note">' + esc(FACE_TIP) + '</p>',
+      '<div class="st-card st-faces" data-faces>' + faceRowsHTML() + '</div>',
 
       '<p class="st-group">提示词</p>',
       '<div class="st-card">',
@@ -1095,6 +1179,11 @@
 
   /* ---------------- 事件 ---------------- */
   function bind(host) {
+    /* 画像存在 IndexedDB 里，读出来是异步的，先补一次行 */
+    if (Miya.Face && host.querySelector('[data-faces]')) {
+      Miya.Face.load().then(() => refillFaces(host)).catch(() => {});
+    }
+
     host.onclick = (e) => {
       const goBtn = e.target.closest('[data-go]');
       if (goBtn) { go(goBtn.dataset.go); return; }
@@ -1290,6 +1379,12 @@
         return;
       }
 
+      /* ---- 画像：换参考图 / 清除 ---- */
+      const fp = e.target.closest('[data-facepick]');
+      if (fp) { pickFace(host, fp.dataset.facepick); return; }
+      const fcl = e.target.closest('[data-faceclear]');
+      if (fcl) { clearFace(host, fcl.dataset.faceclear); return; }
+
       /* ---- 三个测试按钮 ---- */
       if (e.target.closest('[data-testchat]')) { runPing(host); return; }
       if (e.target.closest('[data-testimg]')) { runImage(host); return; }
@@ -1335,6 +1430,18 @@
           const out = host.querySelector('[data-out="' + raw + '"]');
           if (out) out.textContent = String(v) + suffix;
         }
+        return;
+      }
+
+      /* 画像描述：边打边存，去抖 500ms */
+      const fn = el.closest('[data-facenote]');
+      if (fn) {
+        const k = fn.dataset.facenote;
+        const v = fn.value;
+        clearTimeout(fn._t);
+        fn._t = setTimeout(() => {
+          if (Miya.Face) Miya.Face.set(k, { note: v });
+        }, 500);
         return;
       }
 
