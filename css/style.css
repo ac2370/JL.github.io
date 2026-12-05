@@ -4749,6 +4749,7 @@ body.has-wall #phone-container{
    独立配色：白底 / 黑字 / 系统蓝，不复用灰紫外壳
    =======================================================*/
 
+#app-view-container.is-photos,
 #app-view-container:has(.ph-app){
   padding:0;
   background:#fff;
@@ -4756,9 +4757,22 @@ body.has-wall #phone-container{
   backdrop-filter:none;
   overflow:hidden;
 }
+#app-view-container.is-photos #app-view-header,
 #app-view-container:has(.ph-app) #app-view-header{display:none;}
+#app-view-container.is-photos #app-view-body,
 #app-view-container:has(.ph-app) #app-view-body{padding:0;overflow:hidden;}
+#app-view-container.is-photos .app-page,
 #app-view-container:has(.ph-app) .app-page{height:100%;gap:0;padding:0;min-height:0;}
+
+/* 相册自己的宿主页：即使外层 class 没加上，也能撑满 */
+.app-page.ph-host{
+  height:100%;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  padding:0;
+}
 
 .ph-app{
   position:relative;
@@ -4781,7 +4795,7 @@ body.has-wall #phone-container{
   -webkit-overflow-scrolling:touch;
   overscroll-behavior:contain;
   scrollbar-width:none;
-  padding-bottom:74px;
+  padding-bottom:calc(74px + env(safe-area-inset-bottom, 0px));
 }
 .ph-scroll::-webkit-scrollbar{display:none;}
 
@@ -4913,7 +4927,8 @@ body.has-wall #phone-container{
 
 /* ---------- 悬浮分段（年 / 月 / 日 / 所有照片） ---------- */
 .ph-seg{
-  position:absolute;left:0;right:0;bottom:74px;
+  position:absolute;left:0;right:0;
+  bottom:calc(74px + env(safe-area-inset-bottom, 0px));
   display:flex;justify-content:center;
   pointer-events:none;opacity:0;
   transition:opacity .2s var(--ease);
@@ -5153,7 +5168,14 @@ body.has-wall #phone-container{
   touch-action:pan-y;
   overflow:hidden;
 }
-.ph-vstage img{max-width:100%;max-height:100%;object-fit:contain;display:block;}
+.ph-vstage img{
+  max-width:100%;
+  max-height:100%;
+  width:auto;
+  height:auto;
+  object-fit:contain;
+  display:block;
+}
 .ph-vstrip{
   flex:none;
   display:flex;gap:2px;
@@ -5196,7 +5218,8 @@ body.has-wall #phone-container{
 /* ---------- 操作表 ---------- */
 .ph-sheet{
   position:absolute;
-  left:10px;right:10px;bottom:10px;
+  left:10px;right:10px;
+  bottom:calc(10px + env(safe-area-inset-bottom, 0px));
   display:flex;flex-direction:column;
   animation:phUp .26s cubic-bezier(.2,.9,.3,1) both;
 }
@@ -5251,7 +5274,9 @@ body.has-wall #phone-container{
 
 /* ---------- 照片信息 ---------- */
 .ph-infobox{
-  position:absolute;left:10px;right:10px;bottom:10px;
+  position:absolute;
+  left:10px;right:10px;
+  bottom:calc(10px + env(safe-area-inset-bottom, 0px));
   background:rgba(255,255,255,.98);
   -webkit-backdrop-filter:blur(22px);
   backdrop-filter:blur(22px);
@@ -5277,3 +5302,20 @@ body.has-wall #phone-container{
 .ph-inforow span{color:#8e8e93;}
 .ph-inforow b{font-weight:500;max-width:62%;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .ph-infobox .ph-row-cancel{margin-top:9px;background:#f1f1f4;}
+/* ---------- 矮屏 / 窄屏兜底 ---------- */
+@media (max-height: 640px){
+  .ph-h1{font-size:24px;}
+  .ph-top{padding:calc(8px + env(safe-area-inset-top, 0px)) 16px 8px;}
+  .ph-mem{width:196px;height:212px;}
+  .ph-feat{width:112px;height:150px;}
+  .ph-tabs{padding:4px 0 calc(6px + env(safe-area-inset-bottom, 0px));}
+  .ph-tab i,.ph-tab i svg{width:22px;height:22px;}
+  .ph-seg{bottom:calc(60px + env(safe-area-inset-bottom, 0px));}
+  .ph-scroll{padding-bottom:calc(60px + env(safe-area-inset-bottom, 0px));}
+  .ph-empty{padding:26px 30px 20px;}
+}
+@media (max-width: 350px){
+  .ph-h1{font-size:26px;}
+  .ph-segbar button{padding:5px 10px;font-size:11.5px;}
+  .ph-vtools button{font-size:9px;}
+}
