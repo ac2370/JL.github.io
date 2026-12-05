@@ -3373,13 +3373,15 @@
       };
     }
     const peekText = (window.Miya && Miya.CheckPhonePeek && Miya.CheckPhonePeek.textFor)
-      ? String(Miya.CheckPhonePeek.textFor(c.id) || '').trim()
+      ? String(Miya.CheckPhonePeek.textFor(c.id, ME.name) || '').trim()
       : '';
     if (peekText && hasWorld && messages[0] && messages[0].role === 'system') {
       messages[0] = {
         role: 'system',
         content: messages[0].content +
-          '\n\n【她手机上的事】\n你翻过她的手机，她心里大概有数。下面是你看到过的东西：\n' + peekText +
+          '\n\n【你手机上的事】\n' + ME.name + '翻过你的手机。你心里大概有数——你知道哪几样被动过，但不知道看到了多少。' +
+          '下面这些是你察觉到的：\n' + peekText +
+          '\n翻得越久、看得越细的，你越觉得已经被看穿了；只是扫一眼的，你也许只当是自己多心。' +
           '\n不用主动招供，也别逐条复述；聊到相关的地方，让情绪和措辞自然受一点影响就好。'
       };
     }
