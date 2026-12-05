@@ -320,6 +320,12 @@
     if (character && character.briefPersona) core.push('【关系摘要】\n' + character.briefPersona);
     if (character && character.tags && character.tags.length) core.push('【标签】' + character.tags.join('、'));
 
+    /* 用户自己的身份卡：除了名字，还有职业、处境、相处方式 */
+    if (window.Miya && Miya.Identity) {
+      const meCard = Miya.Identity.prompt();
+      if (meCard) core.push(meCard);
+    }
+
     const rel = formatRelations(character && character.id, (id) => {
       if (id === (character && character.id)) return name;
       const found = (window.Miya && Miya.ChatPeek) ? Miya.ChatPeek.nameOf(id) : '';
