@@ -22,7 +22,10 @@
   var esc = Miya.esc || function (s) { return String(s == null ? '' : s); };
   var pad = Miya.pad || function (n) { return String(n).padStart(2, '0'); };
   var WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-  var ME_NAME = '(^_^)';
+  /* 名字跟着「设置 → 我的身份」走，别在这里写死 */
+  function meName() {
+    return (Miya && Miya.Identity) ? Miya.Identity.name() : '(^_^)';
+  }
 
   /* ======================= 图标 ======================= */
   function svg(d, w) {
@@ -449,7 +452,7 @@
       '2. 时间和地点要具体，像真人的生活：通勤、上班、吃饭、运动、见朋友。',
       '3. 允许早起、夜跑、加班、通宵，不要卡在 8 点到 23 点之间。',
       '4. 安排之间不许重叠。',
-      '5. 至少留一条跟「' + ME_NAME + '」有关的安排（聊天、见面、等 TA 下班都行）。',
+      '5. 至少留一条跟「' + meName() + '」有关的安排（聊天、见面、等 TA 下班都行）。',
       '6. 日期必须是上面列出来的这七天之一。'
     ].join('\n');
   }
@@ -505,7 +508,7 @@
     try {
       var history = Miya.ChatPeek ? Miya.ChatPeek.history(cid, 12) : [];
       messages = (Miya.World && Miya.World.buildMessages)
-        ? Miya.World.buildMessages(c, history, ME_NAME)
+        ? Miya.World.buildMessages(c, history, meName())
         : [{ role: 'system', content: '你正在扮演「' + (c.name || '一个人') + '」。' }];
       if (c.memo && c.memo.text && messages[0] && messages[0].role === 'system') {
         messages[0] = {
