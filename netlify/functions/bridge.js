@@ -3,12 +3,15 @@
  * ---------------------------------------------------------
  * iOS 现实桥中继。iPhone 上没有原生壳，只能靠「快捷指令」主动推、主动拉。
  *
- *   入站：快捷指令 POST { type, payload } + Authorization: Bearer <bridge_token>
- *   出站：快捷指令 GET  ?action=wake&token=...（可选，叫醒小手机立刻拉一次）
- *   回收：小手机 POST { action:'pull'|'ack', token, ids }
+ *   入站：POST { type, payload } + Authorization: Bearer <bridge_token>
+ *   出站：GET  ?action=wake&token=...  标记一次唤醒，顺便用云端快照生成一句，
+ *         再通过 Web Push 推回 iPhone（没配订阅时就只返回文本）
  *
- * 数据落在 Netlify Blobs（站点自带的 KV，不用另开账号）。
- * 令牌只认 16~80 位的字母数字，每个令牌一个独立信箱，互不干扰。
+ * 环境变量（Netlify → Site configuration → Environment variables）：
+ *   VAPID_PUBLIC / VAPID_PRIVATE / VAPID_SUBJECT   Web Push 用的密钥对
+ *   AI_BASE_URL / AI_API_KEY / AI_MODEL            生成回话用的接口（可复用 chat 那套）
+ *
+ * 数据落在 Netlify Blobs，一个令牌一份信箱。
  */
 
 const CORS = {
@@ -20,6 +23,7 @@ const CORS = {
 const MAX_EVENTS = 120;
 const MAX_PAYLOAD = 4000;
 const TOKEN_RE = /^[A-Za-z0-9_-]{16,80}$/;
+const GEN_TIMEOUT = 14000;
 
 function json(statusCode, payload) {
   return {
@@ -38,7 +42,6 @@ function plain(statusCode, body) {
 }
 
 function getStore() {
-  /* 运行时由 Netlify 注入，本地 netlify dev 也能用 */
   const { getStore: create } = require('@netlify/blobs');
   return create({ name: 'reality-bridge', consistency: 'strong' });
 }
@@ -75,6 +78,77 @@ async function saveInbox(store, token, data) {
   });
 }
 
+/* ---------- 生成一句：用前端同步上来的角色快照 ---------- */
+async function composeReply(snapshot, eventText) {
+  const base = String(process.env.AI_BASE_URL || '').replace(/\/+$/, '');
+  const key = String(process.env.AI_API_KEY || '');
+  const model = String(process.env.AI_MODEL || '');
+  if (!base || !key || !model) return '';
+
+  const who = String(snapshot.charName || 'TA');
+  const persona = String(snapshot.persona || '').slice(0, 1200);
+
+  const sys = [
+    '你是' + who + '，正在用小手机给手机主人发一条消息。',
+    persona ? '你的人设：' + persona : '',
+    '规则：用第一人称，只写这一句要说的话，60 字以内，不要旁白，不要解释，不要加引号。'
+  ].filter(Boolean).join('\n');
+
+  const usr = eventText
+    ? '刚刚发生：' + String(eventText).slice(0, 600) + '\n结合这件事说一句。'
+    : '没有什么特别的事，找个理由说一句。';
+
+  const url = /\/chat\/completions$/.test(base) ? base : base + '/chat/completions';
+  const ctrl = new AbortController();
+  const timer = setTimeout(function () { ctrl.abort(); }, GEN_TIMEOUT);
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({
+        model: model,
+        messages: [{ role: 'system', content: sys }, { role: 'user', content: usr }],
+        temperature: 0.9,
+        max_tokens: 200
+      }),
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+    const data = await res.json().catch(function () { return null; });
+    const c = data && data.choices && data.choices[0];
+    const text = c && c.message ? String(c.message.content || '') : '';
+    return text.replace(/^["“”']|["“”']$/g, '').trim().slice(0, 200);
+  } catch (err) {
+    clearTimeout(timer);
+    return '';
+  }
+}
+
+/* ---------- 推一条通知 ---------- */
+async function sendPush(subscription, payload) {
+  const pub = String(process.env.VAPID_PUBLIC || '');
+  const priv = String(process.env.VAPID_PRIVATE || '');
+  const subject = String(process.env.VAPID_SUBJECT || 'mailto:hello@example.com');
+  if (!pub || !priv) return { ok: false, reason: 'no_vapid' };
+
+  let webpush;
+  try {
+    webpush = require('web-push');
+  } catch (err) {
+    return { ok: false, reason: 'no_lib' };
+  }
+
+  webpush.setVapidDetails(subject, pub, priv);
+
+  try {
+    await webpush.sendNotification(subscription, JSON.stringify(payload));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: String(err && err.statusCode || err && err.message || err).slice(0, 80) };
+  }
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: CORS, body: '' };
@@ -91,7 +165,7 @@ exports.handler = async (event) => {
     });
   }
 
-  /* ---------- 入站：快捷指令上传一条信号 ---------- */
+  /* ==================== POST ==================== */
   if (event.httpMethod === 'POST') {
     let body = {};
     try {
@@ -110,13 +184,51 @@ exports.handler = async (event) => {
 
     const action = String(body.action || 'push');
 
+    /* 存推送订阅 */
+    if (action === 'subscribe') {
+      const sub = body.subscription;
+      if (!sub || !sub.endpoint) {
+        return json(400, { error: 'bad_subscription', message: '订阅对象不完整' });
+      }
+      try {
+        await store.setJSON('push/' + token, { subscription: sub, at: Date.now() });
+        return json(200, { ok: true });
+      } catch (err) {
+        return json(502, { error: 'store_write_failed', message: String(err && err.message || err).slice(0, 200) });
+      }
+    }
+
+    if (action === 'unsubscribe') {
+      try {
+        await store.delete('push/' + token);
+        return json(200, { ok: true });
+      } catch (err) {
+        return json(502, { error: 'store_write_failed', message: String(err && err.message || err).slice(0, 200) });
+      }
+    }
+
+    /* 存角色快照：让服务端在没有小手机时也知道该怎么说话 */
+    if (action === 'snapshot') {
+      const snap = body.snapshot || {};
+      try {
+        await store.setJSON('persona/' + token, {
+          charId: String(snap.charId || '').slice(0, 60),
+          charName: String(snap.charName || '').slice(0, 40),
+          persona: String(snap.persona || '').slice(0, 2000),
+          at: Date.now()
+        });
+        return json(200, { ok: true });
+      } catch (err) {
+        return json(502, { error: 'store_write_failed', message: String(err && err.message || err).slice(0, 200) });
+      }
+    }
+
     if (action === 'pull') {
       try {
         const box = await loadInbox(store, token);
-        const items = box.items.slice(0, 60);
         return json(200, {
           ok: true,
-          items: items,
+          items: box.items.slice(0, 60),
           total: box.items.length,
           wakeAt: box.wakeAt,
           serverTime: Date.now()
@@ -131,7 +243,7 @@ exports.handler = async (event) => {
       try {
         const box = await loadInbox(store, token);
         const kill = new Set(ids);
-        box.items = box.items.filter((x) => !kill.has(String(x.id)));
+        box.items = box.items.filter(function (x) { return !kill.has(String(x.id)); });
         await saveInbox(store, token, box);
         return json(200, { ok: true, total: box.items.length });
       } catch (err) {
@@ -148,7 +260,7 @@ exports.handler = async (event) => {
       }
     }
 
-    /* 默认就是 push */
+    /* 默认：收一条信号 */
     const raw = body.payload;
     let payload = '';
     if (typeof raw === 'string') payload = raw;
@@ -172,25 +284,54 @@ exports.handler = async (event) => {
     }
   }
 
-  /* ---------- 唤醒：快捷指令上传完顺手 GET 一下 ---------- */
+  /* ==================== GET ==================== */
   if (event.httpMethod === 'GET') {
     const token = readToken(event, null);
-    if (!TOKEN_RE.test(token)) {
-      return plain(401, 'bad token');
+    if (!TOKEN_RE.test(token)) return plain(401, 'bad token');
+
+    const action = String(q.action || 'wake');
+
+    if (action !== 'wake') return plain(404, 'unknown action');
+
+    let box;
+    try {
+      box = await loadInbox(store, token);
+      box.wakeAt = Date.now();
+      await saveInbox(store, token, box);
+    } catch (err) {
+      return plain(502, 'store failed');
     }
 
-    if (String(q.action || 'wake') === 'wake') {
-      try {
-        const box = await loadInbox(store, token);
-        box.wakeAt = Date.now();
-        await saveInbox(store, token, box);
-        return plain(200, 'ok ' + box.items.length);
-      } catch (err) {
-        return plain(502, 'store failed');
+    /* 有新订阅就顺手生成一句推回去 */
+    let pushed = false;
+    let reply = '';
+
+    try {
+      const saved = await store.get('push/' + token, { type: 'json' });
+      const snap = await store.get('persona/' + token, { type: 'json' });
+
+      if (saved && saved.subscription) {
+        const last = box.items.length ? box.items[box.items.length - 1] : null;
+        const eventText = last ? String(last.payload || '') : '';
+
+        reply = await composeReply(snap || {}, eventText);
+
+        if (reply) {
+          const r = await sendPush(saved.subscription, {
+            title: (snap && snap.charName) || '小手机',
+            body: reply,
+            url: './',
+            tag: 'miya-bridge'
+          });
+          pushed = !!r.ok;
+        }
       }
+    } catch (err) {
+      /* 推送失败不影响 wake 本身 */
     }
 
-    return plain(404, 'unknown action');
+    if (reply) return plain(200, reply);
+    return plain(200, 'ok ' + box.items.length + (pushed ? ' pushed' : ''));
   }
 
   return json(405, { error: 'method_not_allowed', message: '只接受 GET / POST' });
