@@ -1350,6 +1350,7 @@
     ].join('');
 
     const log = host.querySelector('[data-log]');
+    let twOnce = null;
 
     function renderLog() {
       const fresh = findContact(load(), id);
@@ -1369,6 +1370,26 @@
       }
       log.innerHTML = parts.join('');
       log.scrollTop = log.scrollHeight;
+
+      /* 逐字显示：只对刚收到的那条跑一次，重绘不重播 */
+      if (twOnce) {
+        const job = twOnce;
+        twOnce = null;
+        const node = log.querySelector('[data-msg="' + job.idx + '"] .oq-text');
+        if (node && node.textContent.length === job.len) {
+          const full = node.textContent;
+          let n = 0;
+          node.classList.add('is-typing-in');
+          const tick = () => {
+            n += 1 + Math.floor(Math.random() * 2);
+            node.textContent = full.slice(0, n);
+            log.scrollTop = log.scrollHeight;
+            if (n < full.length) setTimeout(tick, 42);
+            else node.classList.remove('is-typing-in');
+          };
+          tick();
+        }
+      }
     }
 
     host.querySelector('[data-back]').addEventListener('click', () => {
@@ -1391,6 +1412,23 @@
     log.addEventListener('click', (e) => {
       const voice = e.target.closest('[data-voice]');
       if (voice) Miya.toast('语音 ' + voice.dataset.voice + '" · 播放中…');
+
+      const st = e.target.closest('[data-st]');
+      if (st) {
+        const box = st.parentNode.querySelector('.oq-inner');
+        if (!box) return;
+        box.hidden = !box.hidden;
+        st.classList.toggle('is-open', !box.hidden);
+      }
+
+      /* 思维链 */
+      const th = e.target.closest('[data-think]');
+      if (th) {
+        const box = th.parentNode.querySelector('.oq-think');
+        if (!box) return;
+        box.hidden = !box.hidden;
+        th.classList.toggle('is-open', !box.hidden);
+      }
     });
 
     const form = host.querySelector('[data-form]');
@@ -1458,18 +1496,28 @@
         return;
       }
 
-      /* 去掉「名字：」前缀、括号旁白、星号动作 */
-      const cleaned = (window.Miya && Miya.World)
-        ? Miya.World.applyClean(result.reply, target.name)
-        : result.reply;
-      if (!cleaned) return;
+      /* 去掉「名字：」前缀、括号旁白、星号动作，并拆出状态行、内心、思维链、译文 */
+      const parsed = (window.Miya && Miya.World)
+        ? Miya.World.parseReply(result.reply, target.name)
+        : { text: result.reply, status: '', inner: '', think: '' };
+      if (!parsed.text) return;
 
       const arr2 = load();
       const target2 = findContact(arr2, id);
       if (!target2) return;
-      target2.messages.push({ from: 'them', type: 'text', text: cleaned, t: nowText() });
+      target2.messages.push({
+        from: 'them', type: 'text', text: parsed.text,
+        st: parsed.status || '', inner: parsed.inner || '',
+        think: parsed.think || '',
+        t: nowText()
+      });
       target2.ts = Date.now();
       save(arr2);
+
+      /* 逐字显示：把这轮回复的索引记下来，renderLog 画完立刻往回填字 */
+      twOnce = (target2.typewriter === false)
+        ? null
+        : { idx: target2.messages.length - 1, len: parsed.text.length };
       renderLog();
     });
 
@@ -1555,6 +1603,9 @@
         : '    <button class="ci-row" type="button" data-act="note"><span class="ci-label">备注</span>' +
           '<span class="ci-value">' + esc(c.note || '未设置') + '</span><span class="ci-arrow">›</span></button>',
       ciToggle('auto', 'AI 自动回复', c.auto !== false),
+      ciToggle('status', '状态与内心', c.status !== false),
+      ciToggle('thinking', '思维链', !!c.thinking),
+      ciToggle('typewriter', '逐字显示', c.typewriter !== false),
       ciToggle('pinned', '置顶聊天', !!c.pinned),
       ciToggle('blocked', '拉黑 TA', !!c.blocked),
       '  </div>',
@@ -1679,6 +1730,9 @@
         if (key === 'blocked') Miya.toast(on ? '已拉黑，TA 不会再回你' : '已解除拉黑');
         if (key === 'auto') Miya.toast(on ? '收到消息会自动回' : '已关掉自动回复');
         if (key === 'pinned') Miya.toast(on ? '已置顶' : '已取消置顶');
+        if (key === 'status') Miya.toast(on ? 'TA 会带上心情和内心' : '已关掉状态与内心');
+        if (key === 'thinking') Miya.toast(on ? '每轮会先想一遍再回' : '已关掉思维链');
+        if (key === 'typewriter') Miya.toast(on ? '回复会一个字一个字出来' : '回复会整段出现');
       });
     });
 
@@ -1809,14 +1863,40 @@
       ].join('');
     } else {
       const en = /^[\x20-\x7E]+$/.test(m.text || '');
-      inner = '<div class="oq-bubble' + (en ? ' is-en' : '') + '">' + esc(m.text) + '</div>';
+      inner = '<div class="oq-bubble' + (en ? ' is-en' : '') + '">' +
+        '<span class="oq-text">' + esc(m.text) + '</span>' +
+        '</div>';
     }
+
+    /* 思维链挂在气泡上方，默认折叠，不占正文位置 */
+    const thinkBox = m.think
+      ? [
+        '<div class="oq-think-wrap">',
+        '  <button class="oq-think-btn" type="button" data-think><i></i>思考</button>',
+        '  <div class="oq-think" hidden>' + esc(m.think) + '</div>',
+        '</div>'
+      ].join('')
+      : '';
+
+    const meta = (side === 'them' && (m.st || m.inner))
+      ? [
+        '<div class="oq-meta">',
+        '  <button class="oq-st" type="button" data-st="' + (idx == null ? '' : idx) + '">',
+        '    <span>' + esc(m.st || '内心') + '</span>',
+        m.inner ? '<i>⌄</i>' : '',
+        '  </button>',
+        m.inner ? '<div class="oq-inner" hidden>' + esc(m.inner) + '</div>' : '',
+        '</div>'
+      ].join('')
+      : '';
 
     return [
       '<div class="oq-row ' + side + '" data-msg="' + (idx == null ? '' : idx) + '">',
       ava,
       '  <div class="oq-cell">',
+      thinkBox,
       inner,
+      meta,
       '  </div>',
       '</div>'
     ].join('');
