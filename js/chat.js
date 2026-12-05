@@ -22,12 +22,12 @@
   /* ============ 0. 后端入口 ============ */
   const AI_ENDPOINT = '/.netlify/functions/chat';
 
-  async function askAI(messages) {
+  async function askAI(messages, opts) {
     try {
       const res = await fetch(AI_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: messages })
+        body: JSON.stringify(Object.assign({ messages: messages }, opts || {}))
       });
       const data = await res.json().catch(() => null);
       if (data && data.error) return { error: data.error, message: data.message || '' };
@@ -55,6 +55,31 @@
       '5. 不要提你是 AI，也不要跳出角色解释自己。'
     ].join('\n'));
     return bits.join('\n\n');
+  }
+
+  /* 按字数预算从最新往回裁历史，比固定 14 轮更贴 token 预算：
+     - 至少保留最后 2 条，避免上下文被系统提示挤空
+     - 首条若是 assistant 就丢掉，免得部分接口要求 user 开头 */
+  function trimHistory(messages, budget) {
+    const flat = (messages || [])
+      .filter((m) => m.type !== 'system')
+      .map((m) => ({
+        role: m.from === 'me' ? 'user' : 'assistant',
+        content: m.type === 'text'
+          ? (m.text || '')
+          : '（发了一条' + (m.type === 'voice' ? '语音' : m.type === 'transfer' ? '转账' : '图片') + '）'
+      }));
+
+    const kept = [];
+    let total = 0;
+    for (let i = flat.length - 1; i >= 0; i--) {
+      const len = flat[i].content.length;
+      if (kept.length >= 2 && total + len > budget) break;
+      total += len;
+      kept.unshift(flat[i]);
+    }
+    while (kept.length && kept[0].role === 'assistant') kept.shift();
+    return kept;
   }
 
   /* ============ 1. 数据 ============ */
@@ -582,7 +607,7 @@
     '<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2l1.2-1.8A1.5 1.5 0 0 1 8.9 4.5h6.2a1.5 1.5 0 0 1 1.2.7L17.5 7h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/>' +
     '<circle cx="12" cy="12.5" r="3.2"/></svg>';
 
-  /* 建档时随机生成伪QQ号，表单只读，和 float 的 generateWechatID 一致 */
+  /* 建档时随机生成伪微信号，表单只读，和 float 的 generateWechatID 一致 */
   function genWechatID() {
     const pre = ['138', '139', '150', '151', '158', '186', '188', '135', '136', '137', '182', '183', '189'];
     let s = pre[Math.floor(Math.random() * pre.length)];
@@ -1408,15 +1433,7 @@
       log.appendChild(typing);
       log.scrollTop = log.scrollHeight;
 
-      const history = target.messages
-        .filter((m) => m.type !== 'system')
-        .slice(-14)
-        .map((m) => ({
-          role: m.from === 'me' ? 'user' : 'assistant',
-          content: m.type === 'text'
-            ? m.text
-            : '（发了一条' + (m.type === 'voice' ? '语音' : m.type === 'transfer' ? '转账' : '图片') + '）'
-        }));
+      const history = trimHistory(target.messages, 3200);
 
       /* 有世界层就用它组装（世界书 + 卷宗 + 绑定），没有就退回单段人设 */
       const messages = (window.Miya && Miya.World)
@@ -1424,7 +1441,7 @@
         : [{ role: 'system', content: systemPrompt(target) }].concat(history);
 
       const started = Date.now();
-      const result = await askAI(messages);
+      const result = await askAI(messages, (window.Miya && Miya.World) ? Miya.World.sampling() : null);
       const waited = Date.now() - started;
       if (waited < 700) await new Promise((r) => setTimeout(r, 700 - waited));
 
@@ -1441,10 +1458,16 @@
         return;
       }
 
+      /* 去掉「名字：」前缀、括号旁白、星号动作 */
+      const cleaned = (window.Miya && Miya.World)
+        ? Miya.World.applyClean(result.reply, target.name)
+        : result.reply;
+      if (!cleaned) return;
+
       const arr2 = load();
       const target2 = findContact(arr2, id);
       if (!target2) return;
-      target2.messages.push({ from: 'them', type: 'text', text: result.reply, t: nowText() });
+      target2.messages.push({ from: 'them', type: 'text', text: cleaned, t: nowText() });
       target2.ts = Date.now();
       save(arr2);
       renderLog();
@@ -1521,7 +1544,7 @@
       '  <div class="ci-hero">',
       avatar(c),
       '    <div class="ci-hero-main"><b>' + esc(c.name || '未命名') + '</b>',
-      '      <span>QQ号 ' + esc(c.wechatID || '—') + '</span></div>',
+      '      <span>微信号 ' + esc(c.wechatID || '—') + '</span></div>',
       '  </div>',
 
       '  <p class="ci-title">聊天</p>',
