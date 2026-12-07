@@ -22,22 +22,112 @@
   /* ============ 0. 后端入口 ============ */
   const AI_ENDPOINT = '/.netlify/functions/chat';
 
-  async function askAI(messages, opts) {
+  /* 接口超时（秒）：设置 → 聊天 → 接口超时，默认 60，夹在 15~90 */
+  function chatTimeoutSec() {
+    const v = Number(window.Miya && Miya.settings ? Miya.settings.chatTimeout : 0);
+    return Math.min(90, Math.max(15, v || 60));
+  }
+
+  async function askOnce(messages, opts, sec) {
+    const api = (window.Miya && Miya.api) ? Miya.api.get('chat') : {};
+    const ctrl = new AbortController();
+    /* 前端比后端多等 20 秒，正常情况下先由 Worker 自己判超时 */
+    const timer = setTimeout(() => ctrl.abort(), (sec + 20) * 1000);
     try {
-      /* api 只带「设置 → 对话模型」里填过的那套；没填就是空对象，后端回落环境变量 */
-      const api = (window.Miya && Miya.api) ? Miya.api.get('chat') : {};
       const res = await fetch(AI_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.assign({ messages: messages, api: api }, opts || {}))
+        body: JSON.stringify(Object.assign(
+          { messages: messages, api: api, timeoutMs: sec * 1000 }, opts || {})),
+        signal: ctrl.signal
       });
       const data = await res.json().catch(() => null);
       if (data && data.error) return { error: data.error, message: data.message || '' };
       if (!res.ok) return { error: 'http_' + res.status };
       return { reply: (data && data.reply) || '' };
     } catch (err) {
-      console.warn('[chat] 后端函数不可用：', err);
-      return { error: 'offline' };
+      const aborted = err && err.name === 'AbortError';
+      if (!aborted) console.warn('[chat] 后端函数不可用：', err);
+      return { error: aborted ? 'timeout' : 'offline' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function askAI(messages, opts) {
+    const sec = chatTimeoutSec();
+    let r = await askOnce(messages, opts, sec);
+    /* 慢模型偶尔一次没赶上：开了「超时后自动重试」就再来一遍 */
+    if (r && r.error === 'timeout' && Miya.settings && Miya.settings.chatRetry) {
+      r = await askOnce(messages, opts, sec);
+    }
+    return r;
+  }
+
+  /* 流式：边收边把整行交出去，一整行就是一颗气泡。
+     上游不吃流式就直接报错回去，调用方退回整段模式。 */
+  async function askStream(messages, opts, onLine) {
+    const api = (window.Miya && Miya.api) ? Miya.api.get('chat') : {};
+    const ctrl = new AbortController();
+    let lastAt = Date.now();
+    /* 不再按总时长掐表，改成「多久没新数据」：慢可以慢，卡住就断 */
+    const watch = setInterval(() => {
+      if (Date.now() - lastAt > 45000) ctrl.abort();
+    }, 1500);
+    let full = '';
+    let line = '';
+    try {
+      const res = await fetch(AI_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign(
+          { messages: messages, api: api, stream: true }, opts || {})),
+        signal: ctrl.signal
+      });
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => null);
+        return { error: (data && data.error) || ('http_' + res.status), message: (data && data.message) || '', got: full };
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      let done = false;
+      while (!done) {
+        const step = await reader.read();
+        if (step.done) break;
+        lastAt = Date.now();
+        buf += dec.decode(step.value, { stream: true });
+        let cut;
+        while ((cut = buf.indexOf('\n')) >= 0) {
+          const raw = buf.slice(0, cut).replace(/\r$/, '').trim();
+          buf = buf.slice(cut + 1);
+          if (!raw || raw.slice(0, 5) !== 'data:') continue;
+          const pay = raw.slice(5).trim();
+          if (!pay || pay === '[DONE]') { if (pay === '[DONE]') done = true; continue; }
+          let j = null;
+          try { j = JSON.parse(pay); } catch (e) { continue; }
+          const ch = (j && j.choices && j.choices[0]) || null;
+          const piece = (ch && ((ch.delta && ch.delta.content) || (ch.message && ch.message.content))) || '';
+          if (!piece) continue;
+          full += piece;
+          line += piece;
+          let nl;
+          while ((nl = line.indexOf('\n')) >= 0) {
+            const seg = line.slice(0, nl).trim();
+            line = line.slice(nl + 1);
+            if (seg) onLine(seg, false);
+          }
+          if (line.trim()) onLine(line.trim(), true);
+        }
+        if (done) break;
+      }
+      if (line.trim()) onLine(line.trim(), false);
+      return { reply: full };
+    } catch (err) {
+      const aborted = err && err.name === 'AbortError';
+      return { error: aborted ? 'timeout' : 'offline', got: full };
+    } finally {
+      clearInterval(watch);
     }
   }
 
@@ -50,16 +140,124 @@
     if (c.tags && c.tags.length) bits.push('【标签】' + c.tags.join('、'));
     bits.push([
       '【聊天规则】',
-      '1. 只写这个人会发出来的消息，不要旁白、不要动作描写、不要括号里的心理活动。',
-      '2. 一次 1~2 句，短、口语，像真的在发手机消息。',
-      '3. 不要复述对方刚说的话，不要每句都反问。',
-      '4. 不知道的就含糊带过，不要编造设定以外的身份和经历。',
-      '5. 不要提你是 AI，也不要跳出角色解释自己。'
+      '1. 你正在用微信跟对方聊天，你在输入框里打字，发出去的只有消息气泡里的文字，除此以外什么都不发送。',
+      '2. 只能写要发出去的话。不要写心理描写、环境描写、动作描写，不要写旁白，不要加括号、星号，不要用任何 markdown 标记。',
+      '3. 一条消息独立成行，消息与消息之间空一行。平时闲聊一轮 1~3 条，每条几个字到二十来字，像随手打字；遇上去解释一件事、安慰人、讲道理、吐槽一段经历，就把话说完，允许一条长到四五十个字，不要故意把句子砍碎。',
+      '4. 像真人打字：短句、口语，可以有「嗯」「啊」「哦」「哈哈」「……」这类语气词，也可以有「说实话」「你别嫌我啰嗦」这种口头衔接。',
+      '5. 顺着对方的话头往下接，可以接梗、轻轻调侃、说自己的情绪，不要每句都端着客服腔，也不要每句都用反问收尾。',
+      '6. 不知道的就含糊带过，不要编造设定以外的身份和经历，不要复述对方刚说过的话，不要提你是 AI、模型或任何产品名。'
     ].join('\n'));
     if (c && c.memo && c.memo.text) {
       bits.push('【长期记忆】\n以下是你们之前发生过的事，聊到相关的地方可以自然带出来，但不要整段复述：\n' + c.memo.text);
     }
     return bits.join('\n\n');
+  }
+
+  /* 把一条回包拆成几颗独立气泡：一条消息一行。单行太长时按句末再切一刀。 */
+  function splitBubbles(text) {
+    if (window.Miya && Miya.Alive) return Miya.Alive.bubbles(text, arguments[1] || '');
+    const raw = String(text == null ? '' : text).replace(/\r/g, '').trim();
+    if (!raw) return [];
+    let parts = raw.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    if (parts.length === 1 && parts[0].length > 60) {
+      parts = (parts[0].match(/[^。！？!?…]+[。！？!?…]*/g) || [parts[0]])
+        .map((s) => s.trim()).filter(Boolean);
+    }
+    return parts.slice(0, 6).map((s) => s.slice(0, 120));
+  }
+
+  /* ============ 看图：把「我刚发的这张图」缩小后带给模型 ============ */
+  const VISION_MAX = 1024;
+
+  function shrinkImage(url, max) {
+    return new Promise((resolve) => {
+      try {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const w = img.naturalWidth || img.width || 1;
+            const h = img.naturalHeight || img.height || 1;
+            const k = Math.min(1, (max || VISION_MAX) / Math.max(w, h));
+            const cv = document.createElement('canvas');
+            cv.width = Math.max(1, Math.round(w * k));
+            cv.height = Math.max(1, Math.round(h * k));
+            const g = cv.getContext('2d');
+            g.fillStyle = '#fff';
+            g.fillRect(0, 0, cv.width, cv.height);
+            g.drawImage(img, 0, 0, cv.width, cv.height);
+            resolve(cv.toDataURL('image/jpeg', 0.82));
+          } catch (e) { resolve(url); }
+        };
+        img.onerror = () => resolve('');
+        img.src = url;
+      } catch (e) { resolve(''); }
+    });
+  }
+
+  /* 我最后一条就是图，才把图塞给模型；中间已经聊过文字就不塞，免得翻旧账 */
+  async function attachLastImage(messages, c) {
+    const list = (c && c.messages) || [];
+    let img = null;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const m = list[i];
+      if (!m) continue;
+      if (m.from !== 'me') continue;
+      if (m.type === 'image' && m.img) { img = m; break; }
+      if (m.type === 'text' && String(m.text || '').trim()) break;
+      if (m.type === 'file') break;
+    }
+    if (!img) return false;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== 'user') return false;
+    const small = await shrinkImage(img.img, VISION_MAX);
+    if (!small) return false;
+    last.content = [
+      { type: 'text', text: '（这是我刚发给你的一张图，先看清图里是什么，再顺着聊）' },
+      { type: 'image_url', image_url: { url: small } }
+    ];
+    return true;
+  }
+
+  /* ============ 做文档：你要一份文件，就真的做一份 ============ */
+  const DOC_ASK = /(写|做|整理|生成|拟|列|搞|出)(一)?(份|个|张|篇|套).{0,12}(文档|文件|报告|清单|表格|方案|总结|说明|攻略|计划|简历|合同|笔记|大纲|纪要|论文|作业)/;
+  const DOC_WORD = /(word|docx|markdown|\.md\b|txt|文档文件)/i;
+
+  async function makeDoc(c, ask) {
+    const recent = (c.messages || []).slice(-8)
+      .filter((m) => m.type === 'text')
+      .map((m) => (m.from === 'me' ? ME.name : (c.note || c.name)) + '：' + String(m.text || ''))
+      .join('\n');
+    const sys = [
+      '你是「' + (c.name || 'TA') + '」，现在要给「' + ME.name + '」做一份文档文件。',
+      '只输出文档正文，用 markdown 写：第一行是 # 一级标题，之后按需要分小节、列要点。',
+      '不要开场白、不要说明你在做什么、不要用代码块把全文包起来，不要写「以下是」。',
+      '内容要具体、能直接用，500~1200 字。'
+    ].join('\n');
+    const user = [
+      c.persona ? '【你的设定】' + c.persona : '',
+      c.personality ? '【你的性格】' + c.personality : '',
+      '【对方的要求】' + ask,
+      recent ? '【最近聊到】\n' + recent : ''
+    ].filter(Boolean).join('\n');
+
+    const r = await askAI([
+      { role: 'system', content: sys },
+      { role: 'user', content: user }
+    ], { maxTokens: 1600 });
+    if (!r || !r.reply) return null;
+
+    const text = String(r.reply)
+      .replace(/^\s*```[a-zA-Z]*\s*\n?/, '').replace(/\n?```\s*$/, '').trim();
+    if (!text) return null;
+
+    const head = (text.match(/^#\s+(.+)$/m) || [null, ''])[1] || '';
+    const title = (head || text.split('\n')[0] || '文档').replace(/^#+\s*/, '').trim().slice(0, 20) || '文档';
+    const name = title.replace(/[\\/:*?"<>|]/g, '') + '.md';
+    const size = new Blob([text]).size;
+    return {
+      name: name, size: size, mime: 'text/markdown',
+      data: 'data:text/markdown;charset=utf-8,' + encodeURIComponent(text)
+    };
   }
 
   /* 角色级开关的三态解析：显式写了就用角色的，没写过就落回设置页的全局默认。
@@ -86,7 +284,9 @@
         role: m.from === 'me' ? 'user' : 'assistant',
         content: m.type === 'text'
           ? (m.text || '')
-          : '（发了一条' + (m.type === 'voice' ? '语音' : m.type === 'transfer' ? '转账' : '图片') + '）'
+          : '（发了一条' + (m.type === 'voice' ? '语音' : m.type === 'transfer' ? '转账' : '图片') + '）',
+        /* 真实发送时间：世界层给最近几条历史加「[昨天 21:03]」前缀用 */
+        ts: typeof m.ts === 'number' ? m.ts : 0
       }));
 
     const kept = [];
@@ -153,14 +353,49 @@
     return '[' + (m.type || '消息') + ']';
   }
 
-  /* 记忆挂在联系人身上：{ text, upto, turns, ts }
-     upto = 已经总结到第几条消息，之后的原始记录才进上下文 */
+  /* 记忆挂在联系人身上：{ text, upto, uptoAt, turns, ts }
+     upto   = 已经总结到第几条消息（老字段，留着兼容）
+     uptoAt = 最后一条被总结的消息的 ts —— 真正的游标，删了消息也不会错位
+     turns  = 距上次整理又聊了几回合 */
   function memoOf(c) {
-    if (!c.memo || typeof c.memo !== 'object') c.memo = { text: '', upto: 0, turns: 0, ts: 0 };
+    if (!c.memo || typeof c.memo !== 'object') c.memo = { text: '', upto: 0, uptoAt: 0, turns: 0, ts: 0 };
     if (typeof c.memo.text !== 'string') c.memo.text = '';
     if (typeof c.memo.upto !== 'number') c.memo.upto = 0;
+    if (typeof c.memo.uptoAt !== 'number') c.memo.uptoAt = 0;
     if (typeof c.memo.turns !== 'number') c.memo.turns = 0;
     return c.memo;
+  }
+
+  /* 第一条「还没被总结」的消息在 messages 里的下标。
+     优先按 ts 找：这样即使中间删过消息，也不会把已总结的再喂一遍、或漏掉后面的。
+     老数据只有 upto（条数）就先换算成 ts；换算不出来才退回按条数。 */
+  function memoCursor(c, memo) {
+    const list = (c && c.messages) || [];
+    const m = memo || memoOf(c || {});
+    const at = typeof m.uptoAt === 'number' ? m.uptoAt : 0;
+    if (at > 0) {
+      const i = list.findIndex((x) => x && (x.ts || 0) > at);
+      return i < 0 ? list.length : i;
+    }
+    const n = Math.min(m.upto || 0, list.length);
+    if (n > 0) {
+      const pivot = list[n - 1];
+      if (pivot && pivot.ts) {
+        m.uptoAt = pivot.ts;
+        const i = list.findIndex((x) => x && (x.ts || 0) > pivot.ts);
+        return i < 0 ? list.length : i;
+      }
+    }
+    return n;
+  }
+
+  /* 记忆整理到哪了：有 ts 就说「今天 21:03」，老数据退回「第 N 条」 */
+  function memoMark(c, memo) {
+    const at = memo && memo.uptoAt;
+    if (at && window.Miya && Miya.World && Miya.World.stampText) {
+      try { return Miya.World.stampText(at, (c && c.timeZone) || ''); } catch (e) {}
+    }
+    return '第 ' + ((memo && memo.upto) || 0) + ' 条消息';
   }
 
   /* ============ 1. 数据 ============ */
@@ -999,7 +1234,7 @@
     img.src = url;
   }
 
-  function archiveView(host, id) {
+  function archiveView(host, id, startEdit) {
     enterFull();
 
     const isNew = !id;
@@ -1033,7 +1268,7 @@
 
     let src = Object.assign({}, origin);
     let form = Object.assign({}, origin);
-    let isEditing = isNew;
+    let isEditing = isNew || !!startEdit;
     let step = 'sheet';
     let greeting = '我是' + ME.name;
 
@@ -1569,6 +1804,11 @@
         arr.push(c);
         save(arr);
 
+        /* 新角色默认不绑任何世界书；老角色没写过这个键的，行为照旧（= 全部） */
+        if (window.Miya && Miya.World && Miya.World.setBinding) {
+          Miya.World.setBinding(newId, { worldBookIds: [] });
+        }
+
         src = c;
         form = Object.assign({}, c);
         isEditing = false;
@@ -1730,22 +1970,34 @@
 
       /* 逐字显示：只对刚收到的那条跑一次，重绘不重播 */
       if (twOnce) {
-        const job = twOnce;
+        /* 连发几条时排队打：轮到谁谁才露头，一条打完隔一小会儿再出下一条 */
+        const jobs = Array.isArray(twOnce) ? twOnce : [twOnce];
         twOnce = null;
-        const node = log.querySelector('[data-msg="' + job.idx + '"] .oq-text');
-        if (node && node.textContent.length === job.len) {
+        const rows = jobs.map((j) => log.querySelector('[data-msg="' + j.idx + '"]'));
+        rows.forEach((r, k) => { if (r && k > 0) r.style.visibility = 'hidden'; });
+        const runJob = (k) => {
+          if (k >= jobs.length) return;
+          const row = rows[k];
+          const node = row && row.querySelector('.oq-text');
+          if (!row || !node || node.textContent.length !== jobs[k].len) { runJob(k + 1); return; }
+          row.style.visibility = '';
           const full = node.textContent;
-          let n = 0;
+          let i2 = 0;
           node.classList.add('is-typing-in');
           const tick = () => {
-            n += 1 + Math.floor(Math.random() * 2);
-            node.textContent = full.slice(0, n);
+            i2 += 1 + Math.floor(Math.random() * 2);
+            node.textContent = full.slice(0, i2);
             log.scrollTop = log.scrollHeight;
-            if (n < full.length) setTimeout(tick, 42);
-            else node.classList.remove('is-typing-in');
+            if (i2 < full.length) setTimeout(tick, 40);
+            else {
+              node.classList.remove('is-typing-in');
+              log.scrollTop = log.scrollHeight;
+              setTimeout(() => runJob(k + 1), Math.max(200, Math.min(2000, Number(Miya.settings.multiSendGap) || 800)));
+            }
           };
           tick();
-        }
+        };
+        runJob(0);
       }
     }
 
@@ -1755,7 +2007,7 @@
     });
 
     host.querySelector('[data-profile]').addEventListener('click', () => {
-      location.hash = '#/app/chat/char/' + c.id;
+      location.hash = '#/app/chat/char/' + c.id + '/edit';
     });
 
     host.querySelector('[data-menu]').addEventListener('click', () => {
@@ -1812,7 +2064,7 @@
         if (t.nudgeOn) {
           nudgeSet(id, {
             base: Date.now(), stage: 0,
-            first: Math.max(10, Number(t.nudgeSec) || NUDGE_SEC_DEFAULT) * 1000
+            first: MiyaAliveDelay(t.id, Math.max(10, Number(t.nudgeSec) || NUDGE_SEC_DEFAULT) * 1000)
           });
         }
       }
@@ -1837,7 +2089,7 @@
       if (target.nudgeOn) {
         nudgeSet(id, {
           base: Date.now(), stage: 0,
-          first: Math.max(10, Number(target.nudgeSec) || NUDGE_SEC_DEFAULT) * 1000
+          first: MiyaAliveDelay(target.id, Math.max(10, Number(target.nudgeSec) || NUDGE_SEC_DEFAULT) * 1000)
         });
       }
       renderLog();
@@ -2602,6 +2854,15 @@
       return '';
     }
 
+    /* 聊天里对方发出来的图，统一落进相册 */
+    function saveChatPhoto(src, kind) {
+      if (!src) return;
+      if (!(window.Miya && Miya.Photos && typeof Miya.Photos.save === 'function')) return;
+      Miya.Photos.save(src, { name: kind === 'both' ? '合照' : '照片', kind: 'ai' }).catch((e) => {
+        Miya.toast('相册没存上：' + String((e && e.message) || e).slice(0, 24));
+      });
+    }
+
     function maybePhoto() {
       if (photoBusy) return;
       if (!Miya.Face || !Miya.api.ready('image')) return;
@@ -2631,13 +2892,49 @@
           from: 'them', type: 'image', img: src,
           t: nowText(), ts: Date.now()
         }));
-        if (Miya.Photos) {
-          Miya.Photos.save(src, { name: ask.kind === 'both' ? '合照' : '照片', kind: 'ai' }).catch(() => {});
-        }
+        saveChatPhoto(src, ask.kind);
       }).catch((err) => {
         photoBusy = false;
         Miya.toast('照片没拍成：' + String((err && err.message) || err).slice(0, 30));
       });
+    }
+
+    /* ---------- 你要一份文档，TA 就真做一份发过来 ---------- */
+    let docBusy = false;
+
+    function docAsk(t) {
+      const list = (t && t.messages) || [];
+      for (let i = list.length - 1; i >= 0; i--) {
+        const m = list[i];
+        if (!m || m.from !== 'me') continue;
+        if (m.type !== 'text') return '';
+        if (m.doc) return '';
+        const s = String(m.text || '');
+        if (DOC_ASK.test(s) || DOC_WORD.test(s)) return { idx: i, text: s };
+        return '';
+      }
+      return '';
+    }
+
+    function maybeDoc() {
+      if (docBusy) return;
+      const t = findContact(load(), id);
+      if (!t) return;
+      const ask = docAsk(t);
+      if (!ask) return;
+      docBusy = true;
+      /* 这条要求打过标记，别再重复做第二份 */
+      commit((tt) => { if (tt.messages[ask.idx]) tt.messages[ask.idx].doc = 1; });
+      Miya.toast('TA 在做文档…');
+      makeDoc(t, ask.text).then((file) => {
+        docBusy = false;
+        if (!file) { Miya.toast('文档没做出来，接口没通？'); return; }
+        commit((tt) => tt.messages.push({
+          from: 'them', type: 'file', name: file.name, size: file.size,
+          mime: file.mime, data: file.data, t: nowText(), ts: Date.now()
+        }));
+        Miya.toast('TA 发来一份文档');
+      }).catch(() => { docBusy = false; });
     }
 
     async function requestReply() {
@@ -2656,10 +2953,84 @@
       const budget = Math.min(12000, Math.max(800, Number(Miya.settings.historyChars) || 3200));
       const messages = buildFor(t0, memoHistory(t0, budget));
 
+      const sampling = (window.Miya && Miya.World) ? Miya.World.sampling() : null;
+      const sawImg = await attachLastImage(messages, t0);
+
       const started = Date.now();
-      const result = await askAI(messages, (window.Miya && Miya.World) ? Miya.World.sampling() : null);
+      let result = null;
+      let streamed = 0;      /* 流式下已经真正发出去的泡泡数 */
+      let metaHit = false;   /* 这条回包崩人设了，整条作废 */
+      let usedStream = false;
+      let draftNode = null;
+
+      /* 半成品气泡：还在生成的那一行，边收边变长 */
+      function showDraft(text) {
+        if (!draftNode || !document.body.contains(draftNode)) {
+          draftNode = document.createElement('div');
+          draftNode.className = 'oq-row them';
+          draftNode.innerHTML = avatar(t0) + '<div class="oq-cell"><div class="oq-bubble"><div class="oq-text"></div></div></div>';
+          log.appendChild(draftNode);
+        }
+        const box = draftNode.querySelector('.oq-text');
+        if (box) box.textContent = text;
+        log.scrollTop = log.scrollHeight;
+      }
+      function dropDraft() {
+        if (draftNode && draftNode.parentNode) draftNode.parentNode.removeChild(draftNode);
+        draftNode = null;
+      }
+      /* 一整行到齐就落成一条正式消息，跟真人发消息一样 */
+      function commitLine(text) {
+        dropDraft();
+        const arrS = load();
+        const tS = findContact(arrS, id);
+        if (!tS) return;
+        tS.messages.push({ from: 'them', type: 'text', text: text, t: nowText(), ts: Date.now() });
+        tS.ts = Date.now();
+        save(arrS);
+        streamed += 1;
+        renderLog();
+        log.scrollTop = log.scrollHeight;
+      }
+
+      /* 兜底：整条都在崩人设，就用最短的一句顶上，绝不把「我是 XX 模型」发出去 */
+      function commitFallback() {
+        const word = ['……', '嗯', '算了'][Math.floor(Math.random() * 3)];
+        commitLine(word);
+        dropDraft();
+        const arrF = load();
+        const tF = findContact(arrF, id);
+        if (tF) { memoOf(tF).turns = (memoOf(tF).turns || 0) + 1; save(arrF); nudgeDrop(id); }
+        if (document.body.contains(log)) renderLog();
+      }
+
+      const useStream = !(window.Miya && Miya.settings) || Miya.settings.chatStream !== false;
+      if (useStream) {
+        usedStream = true;
+        result = await askStream(messages, sampling, (text, preview) => {
+          if (typing.parentNode) typing.parentNode.removeChild(typing);
+          if (Miya.Alive) {
+            const ck = Miya.Alive.lineCheck(text);
+            if (ck.kind !== 'text') { dropDraft(); return; }
+            if (Miya.Alive.isMeta(ck.text)) { dropDraft(); metaHit = true; return; }
+            text = ck.text;
+          }
+          if (preview) showDraft(text); else commitLine(text);
+        });
+        /* 上游不吃流式就直接退回整段；已经落了气泡就别重来一遍 */
+        if (result && result.error && !streamed) result = await askAI(messages, sampling);
+      } else {
+        result = await askAI(messages, sampling);
+      }
+      dropDraft();
+      if (!result) result = { error: 'offline' };
+      /* 这套接口不认图（多半是 400）就退回纯文字再问一次；
+         超时的不重试——重试只会让人再多等一个超时 */
+      if (sawImg && !streamed && result.error === 'upstream_error') {
+        result = await askAI(buildFor(t0, memoHistory(t0, budget)), sampling);
+      }
       const waited = Date.now() - started;
-      if (waited < 700) await new Promise((r) => setTimeout(r, 700 - waited));
+      if (!streamed && waited < 700) await new Promise((r) => setTimeout(r, 700 - waited));
 
       sending = false;
       if (replyBtn) replyBtn.classList.remove('is-busy');
@@ -2667,26 +3038,81 @@
       if (!document.body.contains(log)) return;
 
       if (!result.reply) {
-        Miya.toast(result.error === 'not_configured' ? '后端还没配 key'
-          : result.error === 'offline' ? '后端函数没起来'
-            : result.error === 'timeout' ? '对方想了太久'
-              : '对方还没上线');
+        const why = String(result.message || '').replace(/\s+/g, ' ').slice(0, 36);
+        const code = String(result.error || 'empty');
+        /* 别把真实原因藏起来：吐不出话时把错误码一起报出来，方便对号入座 */
+        console.warn('[chat] 没拿到回包：', code, why);
+        Miya.toast(code === 'not_configured' ? '后端还没配 key'
+          : code === 'empty_reply' ? '模型吐了空内容（查模型名 / maxTokens）'
+            : code === 'offline' ? '后端函数没起来'
+              : code === 'timeout' ? '对方回得有点慢（接口超时）'
+                : code === 'upstream_error' ? ('接口报错：' + (why || '未知'))
+                  : code === 'upstream_unreachable' ? ('连不上接口：' + (why || '地址不通'))
+                    : code === 'no_messages' ? '这条消息没能组装出来'
+                      : '对方还没上线（' + code + (why ? ' · ' + why : '') + '）');
         return;
       }
+
+      const streamOK = usedStream && !!result && !result.error && !!(result.reply || '').length;
 
       const parsed = (window.Miya && Miya.World)
         ? Miya.World.parseReply(result.reply, t0.name)
         : { text: result.reply, status: '', inner: '', think: '' };
+
+      /* 流式真出过气泡：只补状态/内心/思考，别整段重发 */
+      if (streamOK && streamed === 0) {
+        if (metaHit) commitFallback();
+        return;
+      }
+      if (streamed > 0) {
+        const ALs = (window.Miya && Miya.Alive) ? Miya.Alive.ingest(result.reply, t0) : null;
+        if (ALs) Miya.Alive.merge(t0.id, ALs.state);
+        const arr3 = load();
+        const t3 = findContact(arr3, id);
+        if (t3 && t3.messages.length) {
+          for (let i = t3.messages.length - 1; i >= 0; i--) {
+            const m3 = t3.messages[i];
+            if (m3 && m3.from === 'them') {
+              m3.st = (ALs && ALs.panel) || parsed.status || '';
+              m3.inner = (ALs && ALs.inner) || parsed.inner || '';
+              m3.think = parsed.think || '';
+              break;
+            }
+          }
+          memoOf(t3).turns = (memoOf(t3).turns || 0) + 1;
+          save(arr3);
+          nudgeDrop(id);
+          maybeMemo(id);
+          if (document.body.contains(log)) renderLog();
+        }
+        return;
+      }
+
       if (!parsed.text) return;
 
       const arr2 = load();
       const t2 = findContact(arr2, id);
       if (!t2) return;
-      t2.messages.push({
-        from: 'them', type: 'text', text: parsed.text,
-        st: parsed.status || '', inner: parsed.inner || '',
-        think: parsed.think || '',
-        t: nowText(), ts: Date.now()
+      if (window.Miya && Miya.Alive && Miya.Alive.isMeta(result.reply)) {
+        const r2 = await askAI(messages, sampling);
+        if (r2 && r2.reply && !Miya.Alive.isMeta(r2.reply)) result = r2;
+        else { commitFallback(); return; }
+      }
+      const AL = (window.Miya && Miya.Alive) ? Miya.Alive.ingest(result.reply, t0) : null;
+      if (AL) Miya.Alive.merge(t0.id, AL.state);
+      const bubbles = (AL && AL.bubbles.length) ? AL.bubbles : splitBubbles(parsed.text, t0.name);
+      if (!bubbles.length) return;
+      const start = t2.messages.length;
+      const at = Date.now();
+      bubbles.forEach((line, k) => {
+        const last = k === bubbles.length - 1;
+        t2.messages.push({
+          from: 'them', type: 'text', text: line,
+          st: last ? ((AL && AL.panel) || parsed.status || '') : '',
+          inner: last ? ((AL && AL.inner) || parsed.inner || '') : '',
+          think: last ? (parsed.think || '') : '',
+          t: nowText(), ts: at + k
+        });
       });
       t2.ts = Date.now();
       memoOf(t2).turns = (memoOf(t2).turns || 0) + 1;
@@ -2695,11 +3121,15 @@
       nudgeDrop(id);
       maybeMemo(id);
 
-      twOnce = optOn(t2, 'typewriter') ? { idx: t2.messages.length - 1, len: parsed.text.length } : null;
+      twOnce = optOn(t2, 'typewriter')
+        ? bubbles.map((line, k) => ({ idx: start + k, len: line.length }))
+        : null;
       renderLog();
 
       /* 我要是张口要了照片，TA 说完话再看心情拍一张 */
       maybePhoto();
+      /* 我要是要一份文档，TA 就去写一份发过来 */
+      maybeDoc();
     }
 
     let playing = null;
@@ -2883,10 +3313,11 @@
   function mainPane(c) {
     const hasWorld = !!(window.Miya && Miya.World);
     const books = hasWorld ? Miya.World.loadBooks() : [];
-    const bound = hasWorld ? ((Miya.World.loadBindings().byCharacter[c.id] || {}).worldBookIds || []) : [];
+    const slot = hasWorld ? (Miya.World.loadBindings().byCharacter[c.id] || {}) : {};
+    const ids = hasWorld ? Miya.World.bookIdsOf(slot) : [];
     const bookText = !books.length ? '还没有书'
-      : bound.length ? bound.length + ' 本'
-        : '全部 ' + books.length + ' 本';
+      : (ids === null || ids === Miya.World.ALL_BOOKS) ? '全部 ' + books.length + ' 本'
+        : ids.length ? ids.length + ' 本' : '未绑定';
 
     return [
       '<div class="ci-wrap">',
@@ -2895,6 +3326,23 @@
       '    <div class="ci-hero-main"><b>' + esc(c.name || '未命名') + '</b>',
       '      <span>微信号 ' + esc(c.wechatID || '—') + '</span></div>',
       '  </div>',
+
+      '  <p class="ci-title">角色</p>',
+      '  <div class="ci-group">',
+      '    <button class="ci-row" type="button" data-act="persona"><span class="ci-label">TA 的人设与头像</span>',
+      '      <span class="ci-value">' + (c.persona ? (String(c.persona).length + ' 字') : '未设置') + '</span>' +
+           '<span class="ci-arrow">›</span></button>',
+      '  </div>',
+      '  <p class="ci-title">情绪</p>',
+      '  <div class="ci-group">',
+      '    <div class="ci-row"><span class="ci-label">此刻的数值</span>',
+      '      <span class="ci-value">' + (function () {
+        var sv = (window.Miya && Miya.Alive) ? Miya.Alive.state(c.id) : null;
+        if (!sv) return '—';
+        return '好感 ' + sv['好感度'] + ' · 占有 ' + sv['占有欲'] + ' · 焦虑 ' + sv['焦虑值'] + ' · 倦怠 ' + sv['倦怠值'];
+      })() + '</span></div>',
+      '  </div>',
+
 
       '  <p class="ci-title">聊天</p>',
       '  <div class="ci-group">',
@@ -2994,18 +3442,22 @@
       return '<div class="ci-wrap"><div class="ci-group"><div class="ci-row"><span class="ci-label">还没有世界书</span></div></div>' +
         '<p class="ci-hint">去桌面上的「世界书」建一本。</p></div>';
     }
-    const bound = (Miya.World.loadBindings().byCharacter[c.id] || {}).worldBookIds || [];
+    const slotB = Miya.World.loadBindings().byCharacter[c.id] || {};
+    const ids = Miya.World.bookIdsOf(slotB);
+    const allOn = ids === null || ids === Miya.World.ALL_BOOKS;
+    const picked = Array.isArray(ids) ? ids : [];
 
     return [
       '<div class="ci-wrap">',
       '  <div class="ci-group">',
       books.map((b) =>
         '<label class="ci-row"><span class="ci-label">' + esc(b.name || '未命名') + '</span>' +
-        '<input type="checkbox" data-book="' + esc(b.id) + '"' + (bound.indexOf(b.id) >= 0 ? ' checked' : '') + '>' +
+        '<input type="checkbox" data-book="' + esc(b.id) + '"' +
+        (allOn || picked.indexOf(b.id) >= 0 ? ' checked' : '') + '>' +
         '<span class="ci-switch"></span></label>'
       ).join(''),
       '  </div>',
-      '  <p class="ci-hint">全不勾 = 这个角色用全部世界书；勾了就只用勾中的。下一次发消息立刻生效。</p>',
+      '  <p class="ci-hint">勾中的才会进这个角色的提示词；一本都不勾 = 这个角色不用世界书。全勾上 = 以后新加的书也自动带上。下一次发消息立刻生效。</p>',
       '</div>'
     ].join('');
   }
@@ -3022,7 +3474,7 @@
         : '  <div class="ci-group"><div class="ci-row"><span class="ci-label">还没有整理过</span>' +
           '<span class="ci-value">' + (memo.turns || 0) + ' / ' + limit + ' 回合</span></div></div>',
       '  <p class="ci-hint">' + (memo.text
-        ? '记到第 ' + (memo.upto || 0) + ' 条消息' + (when ? '，上次整理于 ' + esc(when) : '') +
+        ? '记到 ' + (memoMark(c, memo)) + ' 那一条' + (when ? '，上次整理于 ' + esc(when) : '') +
           '。之后只把这段话加上最近的原始对话一起发出去，聊得再久也不会丢掉前面的设定。'
         : '前面的对话会被压成一段话，代替原记录进上下文，防止聊久了跑偏。') + '</p>',
 
@@ -3082,7 +3534,10 @@
       const t = findContact(arr, c.id);
       if (!t) return;
       fn(t);
-      t.updatedAt = Date.now();
+      /* 联系人列表排序只认 ts，档案页的「UPDATE」只认 updatedAt：两个一起写，
+         免得改完备注列表顺序不动、档案时间也不动 */
+      t.ts = Date.now();
+      t.updatedAt = t.ts;
       save(arr);
     }
 
@@ -3117,7 +3572,7 @@
             const base = mine.length ? (mine[mine.length - 1].ts || Date.now()) : Date.now();
             nudgeSet(c.id, {
               base: base, stage: 0,
-              first: Math.max(10, Number(cc && cc.nudgeSec) || NUDGE_SEC_DEFAULT) * 1000
+              first: MiyaAliveDelay(c.id, Math.max(10, Number(cc && cc.nudgeSec) || NUDGE_SEC_DEFAULT) * 1000)
             });
             Miya.toast('TA 会在你停下之后自己找你');
           } else {
@@ -3215,9 +3670,15 @@
 
     Miya.$$('[data-book]', host).forEach((el) => {
       el.addEventListener('change', () => {
-        const picked = Miya.$$('[data-book]', host).filter((x) => x.checked).map((x) => x.dataset.book);
-        Miya.World.setBinding(c.id, { worldBookIds: picked });
-        Miya.toast(picked.length ? '已绑定 ' + picked.length + ' 本' : '恢复用全部世界书');
+        const all = Miya.$$('[data-book]', host);
+        const total = all.length;
+        const picked = all.filter((x) => x.checked).map((x) => x.dataset.book);
+        /* 全勾 = 写成 ['*']，以后新增的书也自动算上；一本不勾 = 明确空数组，不再回落到「全部」 */
+        const val = picked.length && picked.length === total ? [Miya.World.ALL_BOOKS] : picked;
+        Miya.World.setBinding(c.id, { worldBookIds: val });
+        Miya.toast(!picked.length ? '这个角色不再用世界书'
+          : val.length === 1 && val[0] === Miya.World.ALL_BOOKS ? '已用上全部 ' + total + ' 本'
+            : '已绑定 ' + picked.length + ' 本');
       });
     });
 
@@ -3244,6 +3705,8 @@
 
         if (act === 'note') { ci.note = true; paintInfo(host); return; }
 
+        if (act === 'persona') { location.hash = '#/app/chat/char/' + c.id + '/edit'; return; }
+
         if (act === 'memory') { ci.sub = 'memory'; paintInfo(host); return; }
 
         if (act === 'memo-now') {
@@ -3262,7 +3725,7 @@
         }
 
         if (act === 'memo-clear') {
-          patch((t) => { t.memo = { text: '', upto: 0, turns: 0, ts: 0 }; });
+          patch((t) => { t.memo = { text: '', upto: 0, uptoAt: 0, turns: 0, ts: 0 }; });
           Miya.toast('记忆清空了，原始记录还在');
           paintInfo(host);
           return;
@@ -3293,7 +3756,7 @@
 
         if (act === 'clear') {
           if (!window.confirm('清空和 TA 的全部聊天记录？世界书和设定不受影响。')) return;
-          patch((t) => { t.messages = []; t.memo = { text: '', upto: 0, turns: 0, ts: 0 }; });
+          patch((t) => { t.messages = []; t.memo = { text: '', upto: 0, uptoAt: 0, turns: 0, ts: 0 }; });
           Miya.toast('记录清空了');
           paintInfo(host);
           return;
@@ -3486,7 +3949,7 @@
   /* ---------- 长期记忆：把一大段对话压成一段自述，防止聊久了 OOC ---------- */
   function memoHistory(c, budget) {
     const memo = memoOf(c);
-    const from = Math.min(memo.upto || 0, (c.messages || []).length);
+    const from = memoCursor(c, memo);
     return trimHistory((c.messages || []).slice(from), budget);
   }
 
@@ -3538,7 +4001,7 @@
     if (!c) return { error: 'no_contact' };
 
     const memo = memoOf(c);
-    const from = Math.min(memo.upto || 0, (c.messages || []).length);
+    const from = memoCursor(c, memo);
     const batch = (c.messages || []).slice(from).filter((m) => m.type !== 'system');
     if (batch.length < 4 && !o.force) return { error: 'short' };
     if (!batch.length) return { error: 'short' };
@@ -3574,7 +4037,9 @@
     if (!c2) return { error: 'no_contact' };
     const m2 = memoOf(c2);
     m2.text = text;
-    m2.upto = (c2.messages || []).length;
+    const done = c2.messages || [];
+    m2.upto = done.length;
+    m2.uptoAt = done.length ? (done[done.length - 1].ts || 0) : 0;
     m2.turns = 0;
     m2.ts = Date.now();
     save(arr2);
@@ -3602,10 +4067,20 @@
     const t = findContact(arr, id);
     if (!t || !parsed || !parsed.text) return null;
     t.messages = t.messages || [];
-    t.messages.push({
-      from: 'them', type: 'text', text: parsed.text,
-      st: parsed.status || '', inner: parsed.inner || '', think: parsed.think || '',
-      t: nowText(), ts: Date.now(), active: true
+    const ALl = (window.Miya && Miya.Alive && parsed.raw) ? Miya.Alive.ingest(parsed.raw, t) : null;
+    if (ALl) Miya.Alive.merge(t.id, ALl.state);
+    const bubbles = splitBubbles(parsed.text, t.name);
+    if (!bubbles.length) return null;
+    const at = Date.now();
+    bubbles.forEach((line, k) => {
+      const last = k === bubbles.length - 1;
+      t.messages.push({
+        from: 'them', type: 'text', text: line,
+        st: last ? (parsed.status || '') : '',
+        inner: last ? (parsed.inner || '') : '',
+        think: last ? (parsed.think || '') : '',
+        t: nowText(), ts: at + k, active: last
+      });
     });
     t.ts = Date.now();
     const here = !!(liveThread && liveThread.id === id && liveThread.log && document.body.contains(liveThread.log));
@@ -3619,10 +4094,20 @@
     return t;
   }
 
+  /* 追发延迟：焦虑值 ≥ 阈值时按 15~180 秒线性插值，越慌追得越快 */
+  function MiyaAliveDelay(id, fallbackMs) {
+    try {
+      if (window.Miya && Miya.Alive) return Miya.Alive.delayMs(id, fallbackMs);
+    } catch (e) {}
+    return fallbackMs;
+  }
+
   function cleanSay(raw, name) {
-    return (window.Miya && Miya.World)
+    const p = (window.Miya && Miya.World)
       ? Miya.World.parseReply(raw, name)
       : { text: String(raw == null ? '' : raw).trim(), status: '', inner: '', think: '' };
+    p.raw = String(raw == null ? '' : raw);
+    return p;
   }
 
   /* 你没回，TA 主动再说一句 */
@@ -3632,7 +4117,7 @@
     const baseAt = ((readMap(NUDGE_KEY)[id] || {}).base) || 0;
     const budget = Math.min(12000, Math.max(800, Number(Miya.settings.historyChars) || 3200));
     const memo = memoOf(c);
-    const upto = Math.min(memo.upto || 0, (c.messages || []).length);
+    const upto = memoCursor(c, memo);
     const history = trimHistory((c.messages || []).slice(upto), budget);
     const hasWorld = !!(window.Miya && Miya.World);
     const messages = hasWorld
@@ -3648,7 +4133,8 @@
     messages.push({
       role: 'user',
       content: '（只有你能看到的提示：上一句发出去已经 ' + gapMin + ' 分钟了，对方一直没说话。' +
-        '现在主动再说一句，就一句话，短、口语，顺着刚才的气氛往下说。' +
+        '你现在的状态由你自己判断：想说什么就发一到两条，短、口语，顺着刚才的气氛往下说；' +
+        '要是觉得没必要再说，就只输出那两行数值和内心、一个字正文都不写，我这边会自动静默，不会显示成空消息。' +
         '不要提「等」「怎么不回」，不要解释，不要加旁白和括号。）'
     });
 
@@ -3658,7 +4144,10 @@
     if (baseAt && nowBase !== baseAt) return;
     nudgeSet(id, { stage: stage, ts: Date.now() });
     if (!r.reply) return;
+    const ALn = (window.Miya && Miya.Alive) ? Miya.Alive.ingest(r.reply, c) : null;
+    if (ALn) Miya.Alive.merge(c.id, ALn.state);          /* 沉默也算数：数值照样更新 */
     const parsed = cleanSay(r.reply, c.name);
+    if (ALn && !ALn.bubbles.length) return;              /* 她决定不说话 */
     if (!parsed.text) return;
     landTheirs(id, parsed);
   }
@@ -3666,7 +4155,12 @@
   /* TA 自己发一条动态 */
   async function firePost(id) {
     const c = findContact(load(), id);
-    if (!c) return;
+    if (!c) {
+      /* 角色已经删了，这条记录留着会每 12 秒占掉唯一的那次机会，清掉 */
+      const all = readMap(POST_KEY);
+      if (all[id]) { delete all[id]; writeMap(POST_KEY, all); }
+      return;
+    }
     const memo = memoOf(c);
     const recent = (c.messages || []).slice(-6)
       .map((m) => (m.from === 'me' ? ME.name : (c.note || c.name)) + '：' + briefOf(m))
@@ -3687,17 +4181,27 @@
       '现在是 ' + nowText() + '，写一条这个时间点会发的动态。'
     ].filter(Boolean).join('\n');
 
-    const r = await askAI([
-      { role: 'system', content: sys },
-      { role: 'user', content: user }
-    ], { maxTokens: 200 });
+    /* 先占位再请求：这次就算「试过了」。万一接口超时或抛错，
+       也不会每 12 秒都咬住同一个角色、把后面的角色全堵死。
+       真正发成功之后再把当天的条数记上。 */
+    const at = Date.now();
+    postSet(id, Object.assign({}, readMap(POST_KEY)[id] || {}, { last: at }));
+
+    let r = { error: 'offline' };
+    try {
+      r = await askAI([
+        { role: 'system', content: sys },
+        { role: 'user', content: user }
+      ], { maxTokens: 200 });
+    } catch (e) { r = { error: 'offline' }; }
+
+    if (!r || !r.reply) return;      /* 没写成就只留上面那个「试过了」，不占当天的条数 */
 
     const now = Date.now();
     const d = new Date();
     const dayKey = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
     const prev = readMap(POST_KEY)[id] || {};
     postSet(id, { last: now, day: dayKey, n: (prev.day === dayKey ? (prev.n || 0) : 0) + 1 });
-    if (!r.reply) return;
 
     const text = String(r.reply)
       .replace(/^[\s"'“”「」]+/, '').replace(/[\s"'“”「」]+$/, '')
@@ -3804,7 +4308,12 @@
       if (param === 'new') { archiveView(host, ''); return; }
       if (param === 'requests') { requestsView(host); return; }
       if (param === 'post') { postView(host); return; }
-      if (param.indexOf('char/') === 0) { archiveView(host, param.slice(5)); return; }
+      if (param.indexOf('char/') === 0) {
+        const rest = param.slice(5);
+        if (/\/edit$/.test(rest)) archiveView(host, rest.replace(/\/edit$/, ''), true);
+        else archiveView(host, rest, false);
+        return;
+      }
       if (param.indexOf('info/') === 0) { infoView(host, param.slice(5)); return; }
       if (param) { threadView(host, param); return; }
       shell(host);
